@@ -1,0 +1,368 @@
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import '../widgets/layout.dart';
+import '../widgets/product_art.dart';
+import 'auth.dart';
+import 'checkout.dart';
+
+class CartScreen extends StatelessWidget {
+  const CartScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final s = AppScope.of(context);
+
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: SafeArea(
+        bottom: false,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([s.cart, s.coupon]),
+          builder: (context, _) {
+            final lines = s.cart.value;
+            final sub = s.subtotal;
+            final disc = s.discount;
+
+            Future<void> checkout() async {
+              // Only gate on sign-in when Firebase is configured.
+              if (s.auth.available && s.auth.user.value == null && !s.guestCheckout) {
+                final ok = await openAuth(context, forCheckout: true);
+                if (ok != true || !context.mounted) return;
+              }
+              if (!context.mounted) return;
+              Navigator.of(context)
+                  .push(constrainedRoute<void>(const CheckoutScreen(), maxWidth: 1000));
+            }
+
+            return Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                child: Row(children: [
+                  const Text('Your cart',
+                      style: TextStyle(
+                          fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
+                  if (lines.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Text('${s.cartCount} item${s.cartCount == 1 ? '' : 's'}',
+                        style: TextStyle(color: p.muted, fontWeight: FontWeight.w600)),
+                  ],
+                  const Spacer(),
+                  if (lines.isNotEmpty)
+                    Pressable(
+                      onTap: s.clearCart,
+                      child: Text('Clear',
+                          style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
+                    ),
+                ]),
+              ),
+              Expanded(
+                child: lines.isEmpty
+                    ? EmptyState(
+                        icon: Icons.shopping_cart_outlined,
+                        title: 'Your cart is empty',
+                        body: 'Find your next laptop or phone and it will show up here.',
+                        action: PrimaryButton(label: 'Start shopping', onTap: () => s.tab.value = 0),
+                      )
+                    : LayoutBuilder(builder: (context, c) {
+                        final tiles = [
+                          for (final l in lines)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _LineTile(line: l, state: s),
+                            ),
+                        ];
+                        final summary = OrderSummary(subtotal: sub, discount: disc, shipping: 0);
+
+                        // Wide: items on the left, sticky summary panel on the right.
+                        if (c.maxWidth >= 860) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Expanded(child: ListView(children: tiles)),
+                              const SizedBox(width: 24),
+                              SizedBox(
+                                width: 360,
+                                child: ListView(children: [
+                                  _CouponBox(state: s),
+                                  const SizedBox(height: 12),
+                                  summary,
+                                  const SizedBox(height: 16),
+                                  PrimaryButton(
+                                      label: 'Checkout',
+                                      icon: Icons.lock_rounded,
+                                      height: 54,
+                                      onTap: checkout),
+                                ]),
+                              ),
+                            ]),
+                          );
+                        }
+
+                        return Column(children: [
+                          Expanded(
+                            child: ListView(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              children: [
+                                ...tiles,
+                                _CouponBox(state: s),
+                                const SizedBox(height: 12),
+                                summary,
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              border: Border(top: BorderSide(color: p.border)),
+                            ),
+                            child: Row(children: [
+                              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('Total', style: TextStyle(color: p.muted, fontSize: 12)),
+                                Text(baht(sub - disc),
+                                    style: const TextStyle(
+                                        fontSize: 22, fontWeight: FontWeight.w800)),
+                              ]),
+                              const SizedBox(width: 20),
+                              Expanded(
+                                child: PrimaryButton(
+                                  label: 'Checkout',
+                                  icon: Icons.lock_rounded,
+                                  onTap: checkout,
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ]);
+                      }),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _LineTile extends StatelessWidget {
+  const _LineTile({required this.line, required this.state});
+  final CartLine line;
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final pr = line.product;
+    return Dismissible(
+      key: ValueKey(line.key),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) {
+        state.remove(line);
+        toast(context, 'Removed from cart', icon: Icons.delete_outline_rounded);
+      },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEF4444),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Icon(Icons.delete_rounded, color: Colors.white),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: p.border),
+        ),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(width: 96, height: 96, child: ProductArt(product: pr, decodeWidth: 300)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(pr.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800, height: 1.25)),
+              const SizedBox(height: 3),
+              Text(pr.variants[line.variant].label,
+                  style: TextStyle(color: p.muted, fontSize: 12.5)),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(baht(line.total),
+                          style: TextStyle(
+                              color: p.accent, fontWeight: FontWeight.w800, fontSize: 17)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _Stepper(
+                  qty: line.qty,
+                  onMinus: () => state.setQty(line, line.qty - 1),
+                  onPlus: line.qty >= pr.stock ? null : () => state.setQty(line, line.qty + 1),
+                ),
+              ]),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Stepper extends StatelessWidget {
+  const _Stepper({required this.qty, required this.onMinus, required this.onPlus});
+  final int qty;
+  final VoidCallback onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    Widget btn(IconData i, VoidCallback? t) => Pressable(
+          onTap: t,
+          child: Opacity(
+            opacity: t == null ? 0.35 : 1,
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: p.surface2,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: p.border),
+              ),
+              child: Icon(i, size: 16),
+            ),
+          ),
+        );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      btn(Icons.remove_rounded, onMinus),
+      SizedBox(
+        width: 30,
+        child: Text('$qty',
+            textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      btn(Icons.add_rounded, onPlus),
+    ]);
+  }
+}
+
+class _CouponBox extends StatefulWidget {
+  const _CouponBox({required this.state});
+  final AppState state;
+
+  @override
+  State<_CouponBox> createState() => _CouponBoxState();
+}
+
+class _CouponBoxState extends State<_CouponBox> {
+  final _ctl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  void _apply([String? code]) {
+    final err = widget.state.applyCoupon(code ?? _ctl.text);
+    setState(() => _error = err);
+    if (err == null) {
+      _ctl.clear();
+      FocusScope.of(context).unfocus();
+      toast(context, 'Promo code applied', icon: Icons.local_offer_rounded);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final applied = widget.state.coupon.value;
+    return SurfaceCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.local_offer_rounded, color: p.accent, size: 20),
+          const SizedBox(width: 8),
+          const Text('Promo code', style: TextStyle(fontWeight: FontWeight.w800)),
+        ]),
+        const SizedBox(height: 12),
+        if (applied != null)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: kGreen.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: kGreen.withValues(alpha: 0.5)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.check_circle_rounded, color: kGreen, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(applied, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text(AppState.couponInfo[applied] ?? '',
+                      style: TextStyle(color: p.muted, fontSize: 12)),
+                ]),
+              ),
+              Pressable(
+                onTap: widget.state.removeCoupon,
+                child: Icon(Icons.close_rounded, color: p.muted),
+              ),
+            ]),
+          )
+        else ...[
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: AppTextField(
+                controller: _ctl,
+                label: 'Enter code',
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _apply(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(width: 84, child: PrimaryButton(label: 'Apply', height: 52, onTap: _apply)),
+          ]),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!,
+                  style: const TextStyle(color: Color(0xFFEF4444), fontSize: 12.5)),
+            ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in AppState.couponInfo.entries)
+              Pressable(
+                onTap: () => _apply(e.key),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: p.accent2.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: p.accent2.withValues(alpha: 0.4)),
+                  ),
+                  child: Text('${e.key} · ${e.value}',
+                      style: TextStyle(color: p.accent2, fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              ),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
