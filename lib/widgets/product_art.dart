@@ -65,6 +65,31 @@ class ProductArt extends StatelessWidget {
   }
 }
 
+/// Just the painted device, on a transparent background, for promotional
+/// banners: a laptop, or a pair of phones, in the given screen colours.
+class DeviceArt extends StatelessWidget {
+  const DeviceArt({
+    super.key,
+    required this.phone,
+    this.accent = const Color(0xFFC084FC),
+    this.accent2 = const Color(0xFF4F46E5),
+  });
+  final bool phone;
+  final Color accent, accent2;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: CustomPaint(
+        isComplex: true,
+        willChange: false,
+        painter: _ArtPainter(accent, accent2, phone, true, layer: _Layer.device, compact: true),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
 class _ContainedArt extends StatelessWidget {
   const _ContainedArt(this.product, this.imageIndex, this.padding, this.dark, this.decodeWidth);
   final Product product;

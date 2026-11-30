@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -197,11 +198,71 @@ class _TopBar extends StatelessWidget {
 
 // ───────────────────────── Hero banner ─────────────────────────
 
+enum _Art { laptop, phones }
+
 class _Banner {
-  const _Banner(this.title, this.subtitle, this.cta, this.laptopId, this.phoneId, this.tab);
-  final String title, subtitle, cta, laptopId, phoneId;
+  const _Banner({
+    required this.badge,
+    required this.badgeIcon,
+    required this.lead,
+    required this.highlight,
+    required this.subtitle,
+    required this.cta,
+    required this.tab,
+    required this.art,
+  });
+  final String badge, lead, highlight, subtitle, cta;
+  final IconData badgeIcon;
   final int tab;
+  final _Art art;
 }
+
+/// Banner slides. Prices and savings are worked out from the catalogue, so a
+/// banner can never promise a price the shop doesn't have.
+final List<_Banner> _banners = () {
+  final cheapestLaptop = kProducts
+      .where((p) => p.category == Category.laptop && p.stock > 0)
+      .map((p) => p.price)
+      .fold<int?>(null, (m, v) => m == null ? v : math.min(m, v));
+  final bestPhoneSaving = kProducts
+      .where((p) => p.category == Category.phone && p.oldPrice != null && p.stock > 0)
+      .map((p) => p.oldPrice! - p.price)
+      .fold<int>(0, math.max);
+  return [
+    if (cheapestLaptop != null)
+      _Banner(
+        badge: 'Best deal this month',
+        badgeIcon: Icons.bolt_rounded,
+        lead: 'Laptops from\n',
+        highlight: baht(cheapestLaptop),
+        subtitle: 'Built for work and play. Warranty included.',
+        cta: 'Shop laptops',
+        tab: 1,
+        art: _Art.laptop,
+      ),
+    if (bestPhoneSaving > 0)
+      _Banner(
+        badge: 'Flagship phones',
+        badgeIcon: Icons.local_offer_rounded,
+        lead: 'Save up to\n',
+        highlight: '${baht(bestPhoneSaving)} off',
+        subtitle: 'Price drops on select flagship phones.',
+        cta: 'Shop phones',
+        tab: 2,
+        art: _Art.phones,
+      ),
+    const _Banner(
+      badge: 'New season',
+      badgeIcon: Icons.auto_awesome_rounded,
+      lead: 'Upgrade your\n',
+      highlight: 'tech life',
+      subtitle: 'The latest laptops and phones, delivered free.',
+      cta: 'Shop now',
+      tab: 1,
+      art: _Art.laptop,
+    ),
+  ];
+}();
 
 class _HeroCarousel extends StatefulWidget {
   const _HeroCarousel();
@@ -211,15 +272,6 @@ class _HeroCarousel extends StatefulWidget {
 }
 
 class _HeroCarouselState extends State<_HeroCarousel> {
-  static const _banners = [
-    _Banner('Upgrade Your\nTech Life', 'Best devices. Better price.', 'Shop Now', 'macbook-pro-m5-pro',
-        'iphone-18-pro-max', 1),
-    _Banner('Flagship phones,\nsmarter prices', 'Price drops on select models.', 'Shop phones',
-        'macbook-pro-m5-pro', 'iphone-18-pro-max', 2),
-    _Banner('Business laptops\nfrom ฿15,900', 'Built for work. Warranty included.', 'Shop laptops',
-        'thinkpad-t14', 'iphone-18-pro-max', 1),
-  ];
-
   late final PageController _controller = PageController();
   final _page = ValueNotifier<int>(0);
   Timer? _timer;
@@ -281,7 +333,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 820;
-      final height = wide ? 300.0 : 224.0;
+      final height = c.maxWidth >= 1100 ? 340.0 : (wide ? 300.0 : 232.0);
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: SizedBox(
@@ -300,13 +352,13 @@ class _HeroCarouselState extends State<_HeroCarousel> {
                   controller: _controller,
                   itemCount: _banners.length,
                   onPageChanged: (i) => _page.value = i,
-                  itemBuilder: (_, i) => _BannerCard(banner: _banners[i], wide: wide),
+                  itemBuilder: (_, i) => _BannerCard(banner: _banners[i]),
                 ),
               ),
               // Slide dots: the current one is long; each can be tapped.
               Positioned(
-                left: wide ? 31 : 17,
-                bottom: wide ? 10 : 2,
+                left: wide ? 45 : 17,
+                bottom: wide ? 14 : 2,
                 child: ValueListenableBuilder<int>(
                   valueListenable: _page,
                   builder: (_, cur, __) => Row(children: [
@@ -376,160 +428,274 @@ class _HeroCarouselState extends State<_HeroCarousel> {
 }
 
 class _BannerCard extends StatelessWidget {
-  const _BannerCard({required this.banner, required this.wide});
+  const _BannerCard({required this.banner});
   final _Banner banner;
-  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final b = banner;
-    final laptop = productById(b.laptopId);
-    final phone = productById(b.phoneId);
     return Pressable(
-      scale: 0.99,
+      scale: 0.995,
       onTap: () => s.tab.value = b.tab,
-      semanticLabel: '${b.title.replaceAll('\n', ' ')}. ${b.subtitle} ${b.cta}',
-      child: Stack(fit: StackFit.expand, children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF2E1BB8), Color(0xFF5B21D6), Color(0xFF9B30E8)],
+      semanticLabel: '${b.badge}. ${b.lead.trim()} ${b.highlight}. ${b.subtitle} ${b.cta}',
+      child: LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        final wide = w >= 820;
+        final chips = w >= 1100;
+        return Stack(fit: StackFit.expand, children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF161048), Color(0xFF2E1A8A), Color(0xFF6D28D9), Color(0xFFA855F7)],
+                stops: [0, 0.4, 0.78, 1],
+              ),
             ),
           ),
-        ),
-        const Positioned.fill(
-          child: RepaintBoundary(
-            child: CustomPaint(isComplex: true, willChange: false, painter: _RingsPainter()),
+          const RepaintBoundary(
+            child: CustomPaint(isComplex: true, willChange: false, painter: _BannerBackdrop()),
           ),
-        ),
-        // Device art, right side.
-        Positioned(
-          right: wide ? 40 : 12,
-          top: wide ? 26 : 22,
-          bottom: wide ? 26 : 22,
-          width: wide ? 420 : 120,
-          child: Stack(children: [
-            if (wide)
-              Positioned(
-                left: 0,
-                top: 14,
-                bottom: 14,
-                width: 290,
-                child: _ArtCard(product: laptop),
-              ),
-            Positioned(
-              right: wide ? 0 : 6,
+          Positioned(
+            left: wide ? w * 0.44 : w * 0.56,
+            right: chips ? 214 : (wide ? 24 : 6),
+            top: wide ? 14 : 22,
+            bottom: wide ? 8 : 16,
+            child: _BannerDevices(art: b.art),
+          ),
+          if (chips)
+            const Positioned(
+              right: 28,
               top: 0,
               bottom: 0,
-              width: wide ? 140 : 96,
-              child: _ArtCard(product: phone, tilt: true),
+              child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  _FeatureChip(Icons.verified_user_outlined, 'Official\nwarranty'),
+                  SizedBox(height: 10),
+                  _FeatureChip(Icons.local_shipping_outlined, 'Free\ndelivery'),
+                  SizedBox(height: 10),
+                  _FeatureChip(Icons.autorenew_rounded, '7-day\nreturns'),
+                ]),
+              ),
             ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+                wide ? 48 : 20, wide ? 28 : 16, wide ? w * 0.54 : w * 0.42, wide ? 46 : 30),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: _BannerText(banner: b, wide: wide),
+              ),
+            ),
+          ),
+        ]);
+      }),
+    );
+  }
+}
+
+/// Badge, two-tone headline, subtitle and the white call-to-action button.
+class _BannerText extends StatelessWidget {
+  const _BannerText({required this.banner, required this.wide});
+  final _Banner banner;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = banner;
+    final titleSize = wide ? 46.0 : 23.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: wide ? 28 : 22,
+              height: wide ? 28 : 22,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [Color(0xFFA855F7), Color(0xFF6D28D9)]),
+              ),
+              child: Icon(b.badgeIcon, size: wide ? 17 : 14, color: const Color(0xFFFDE047)),
+            ),
+            const SizedBox(width: 8),
+            Text(b.badge,
+                style: TextStyle(
+                    color: Colors.white, fontSize: wide ? 15 : 12, fontWeight: FontWeight.w700)),
           ]),
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(wide ? 34 : 20, wide ? 24 : 16, wide ? 470 : 128, wide ? 42 : 30),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(10, 5, 10, 5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text('Gadget Mobile',
-                      style: TextStyle(
-                          color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
-                  SizedBox(width: 5),
-                  Icon(Icons.verified_rounded, size: 15, color: Color(0xFF60A5FA)),
-                ]),
+        SizedBox(height: wide ? 18 : 10),
+        Text.rich(
+          TextSpan(children: [
+            TextSpan(text: b.lead),
+            TextSpan(
+              text: b.highlight,
+              style: TextStyle(
+                foreground: Paint()
+                  ..shader = const LinearGradient(
+                    colors: [Color(0xFFF5D0FE), Color(0xFFC4B5FD)],
+                  ).createShader(Rect.fromLTWH(0, 0, titleSize * 7, titleSize)),
               ),
-              const SizedBox(height: 12),
-              Text(b.title,
-                  maxLines: 2,
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: wide ? 38 : 21,
-                      height: 1.12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6)),
-              const SizedBox(height: 6),
-              Text(b.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: wide ? 18 : 13.5)),
-              SizedBox(height: wide ? 18 : 12),
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: wide ? 22 : 16, vertical: wide ? 12 : 9),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5B21D6),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(b.cta,
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: wide ? 16 : 13.5)),
-                  const SizedBox(width: 8),
-                  Icon(Icons.arrow_forward_rounded, size: wide ? 19 : 16, color: Colors.white),
-                ]),
+            ),
+          ]),
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: titleSize,
+            height: 1.08,
+            fontWeight: FontWeight.w800,
+            letterSpacing: wide ? -1.2 : -0.5,
+          ),
+        ),
+        SizedBox(height: wide ? 12 : 6),
+        Text(b.subtitle,
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: wide ? 19 : 12.5)),
+        SizedBox(height: wide ? 24 : 12),
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: wide ? 26 : 16, vertical: wide ? 14 : 9),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(b.cta,
+                style: TextStyle(
+                    color: const Color(0xFF4C1D95),
+                    fontWeight: FontWeight.w800,
+                    fontSize: wide ? 16.5 : 13.5)),
+            const SizedBox(width: 8),
+            Icon(Icons.arrow_forward_rounded, size: wide ? 20 : 16, color: const Color(0xFF4C1D95)),
+          ]),
+        ),
+      ],
+    );
+  }
+}
+
+/// Floating devices with a soft glow beneath them.
+class _BannerDevices extends StatelessWidget {
+  const _BannerDevices({required this.art});
+  final _Art art;
+
+  static const _laptop = DeviceArt(phone: false);
+  static const _phones =
+      DeviceArt(phone: true, accent: Color(0xFFA5B4FC), accent2: Color(0xFF7C3AED));
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth, h = c.maxHeight;
+      final laptopFirst = art == _Art.laptop;
+      return Stack(children: [
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0, 0.3),
+                radius: 0.75,
+                colors: [Color(0x55C084FC), Color(0x00C084FC)],
               ),
-            ],
+            ),
           ),
-          ),
+        ),
+        // Narrow banners show just the main device.
+        if (w < 260)
+          Positioned.fill(child: laptopFirst ? _laptop : _phones)
+        else if (laptopFirst) ...[
+          Positioned(left: 0, top: 0, bottom: 0, width: w * 0.76, child: _laptop),
+          Positioned(right: 0, top: h * 0.04, bottom: h * 0.06, width: w * 0.36, child: _phones),
+        ] else ...[
+          Positioned(left: 0, top: h * 0.16, bottom: h * 0.02, width: w * 0.58, child: _laptop),
+          Positioned(right: w * 0.04, top: 0, bottom: 0, width: w * 0.5, child: _phones),
+        ],
+      ]);
+    });
+  }
+}
+
+/// Glass chip with an icon: the store's promises, on wide banners.
+class _FeatureChip extends StatelessWidget {
+  const _FeatureChip(this.icon, this.text);
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 168,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF120A3A).withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Row(children: [
+        Icon(icon, size: 24, color: Colors.white),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(text,
+              maxLines: 2,
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w700)),
         ),
       ]),
     );
   }
 }
 
-class _ArtCard extends StatelessWidget {
-  const _ArtCard({required this.product, this.tilt = false});
-  final Product product;
-  final bool tilt;
+/// Soft light swooshes, a glow and a few fixed sparkles. Painted once and
+/// cached (RepaintBoundary); no blur filters, which are slow on web.
+class _BannerBackdrop extends CustomPainter {
+  const _BannerBackdrop();
 
-  @override
-  Widget build(BuildContext context) {
-    final card = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 1.2),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(17),
-        child: ProductArt(product: product),
-      ),
-    );
-    return tilt ? Transform.rotate(angle: 0.06, child: card) : card;
-  }
-}
-
-class _RingsPainter extends CustomPainter {
-  const _RingsPainter();
+  static const _sparkles = [
+    (0.50, 0.16), (0.62, 0.64), (0.86, 0.10), (0.40, 0.28),
+    (0.94, 0.80), (0.70, 0.90), (0.57, 0.40), (0.78, 0.34),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..color = Colors.white.withValues(alpha: 0.16);
-    final c = Offset(size.width * 0.72, size.height * 0.62);
-    for (var i = 0; i < 3; i++) {
-      canvas.drawOval(
-        Rect.fromCenter(
-            center: c, width: size.width * (0.52 + i * 0.16), height: size.height * (0.9 + i * 0.28)),
-        paint..color = Colors.white.withValues(alpha: 0.15 - i * 0.04),
+    final w = size.width, h = size.height;
+    final glow = Rect.fromCircle(center: Offset(w * 0.7, h * 0.12), radius: w * 0.42);
+    canvas.drawOval(
+      glow,
+      Paint()
+        ..shader = const RadialGradient(colors: [Color(0x40E879F9), Color(0x00E879F9)])
+            .createShader(glow),
+    );
+    for (var i = 0; i < 4; i++) {
+      final t = i / 4;
+      final path = Path()
+        ..moveTo(w * (0.34 + t * 0.1), h * 1.08)
+        ..cubicTo(w * (0.5 + t * 0.05), h * (0.25 - t * 0.12), w * (0.8 + t * 0.04),
+            h * (0.08 + t * 0.2), w * 1.06, h * (0.22 + t * 0.16));
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * (0.05 - t * 0.008)
+          ..color = Colors.white.withValues(alpha: 0.03 + t * 0.012),
       );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = Colors.white.withValues(alpha: 0.10 + t * 0.04),
+      );
+    }
+    final dot = Paint()..color = Colors.white.withValues(alpha: 0.6);
+    for (final p in _sparkles) {
+      canvas.drawCircle(Offset(w * p.$1, h * p.$2), 1.6, dot);
     }
   }
 
