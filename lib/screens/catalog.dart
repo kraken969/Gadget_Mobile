@@ -313,6 +313,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ProductGridSliver(
             products: items,
             heroPrefix: widget.heroPrefix,
+            animate: false,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           ),
       ],
