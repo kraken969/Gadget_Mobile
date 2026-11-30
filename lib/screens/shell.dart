@@ -104,7 +104,13 @@ Widget _navIcon(AppState s, int i, bool on, Palette p) {
   );
 }
 
-/// Tablet / desktop sidebar: logo, navigation, dark-mode switch and account.
+/// Rail widths: icons only, and the full panel with labels.
+const double _railCompact = 80;
+const double _railFull = 240;
+
+/// Tablet / desktop sidebar. Icons only by default; tapping the GM logo opens
+/// the full panel with labels, theme switch and account, and closes it again.
+/// The choice is remembered on the device.
 class _Rail extends StatelessWidget {
   const _Rail({required this.index, required this.onTap});
   final int index;
@@ -114,63 +120,227 @@ class _Rail extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final s = AppScope.of(context);
-    final dark = p.isDark;
-    return Container(
-      width: 252,
-      decoration: BoxDecoration(
-        color: p.surface,
-        gradient: dark
-            ? const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF0D0A26), Color(0xFF130C38), Color(0xFF1B0F4A)],
-              )
-            : null,
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 22, 14, 16),
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(children: [
-                const AppLogo(size: 42),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text('Gadget Mobile',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: p.text, fontSize: 17, fontWeight: kBold)),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 28),
-            for (var i = 0; i < _items.length; i++) ...[
-              if (i == 4)
-                _SideItem(
-                  selected: false,
-                  icon: Icons.favorite_border_rounded,
-                  label: 'Wishlist',
-                  onTap: () => Navigator.of(context)
-                      .push(constrainedRoute(const FavoritesScreen())),
-                ),
-              _SideItem(
-                selected: index == i,
-                icon: index == i ? _items[i].$2 : _items[i].$1,
-                label: _items[i].$3,
-                badge: i == 3 ? s.cart : null,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onTap(i);
-                },
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: s.railExpanded,
+      builder: (context, expanded, _) => AnimatedContainer(
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        width: expanded ? _railFull : _railCompact,
+        decoration: BoxDecoration(
+          color: p.surface,
+          gradient: p.isDark
+              ? const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF0D0A26), Color(0xFF130C38), Color(0xFF1B0F4A)],
+                )
+              : null,
+        ),
+        child: SafeArea(
+          // While the width animates, the full layout appears only once it fits.
+          child: LayoutBuilder(
+            builder: (context, c) => CustomScrollView(slivers: [
+              // Fills the height when it can, scrolls on very short windows.
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: c.maxWidth >= _railFull - 24
+                    ? _fullRail(context, s)
+                    : _compactRail(context, s),
               ),
-            ],
-            const Spacer(),
-            const _ThemeSwitch(),
-            const SizedBox(height: 12),
-            const _SideAccount(),
-          ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _go(int i) {
+    HapticFeedback.selectionClick();
+    onTap(i);
+  }
+
+  void _openWishlist(BuildContext context) =>
+      Navigator.of(context).push(constrainedRoute(const FavoritesScreen()));
+
+  Widget _compactRail(BuildContext context, AppState s) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Column(children: [
+        _LogoButton(expanded: false, onTap: s.toggleRail),
+        const SizedBox(height: 24),
+        for (var i = 0; i < _items.length; i++) ...[
+          if (i == 4)
+            _RailIcon(
+              icon: Icons.favorite_border_rounded,
+              label: 'Wishlist',
+              selected: false,
+              onTap: () => _openWishlist(context),
+            ),
+          _RailIcon(
+            icon: index == i ? _items[i].$2 : _items[i].$1,
+            label: _items[i].$3,
+            selected: index == i,
+            cart: i == 3 ? s.cart : null,
+            onTap: () => _go(i),
+          ),
+        ],
+        const Spacer(),
+        ValueListenableBuilder<ThemeMode>(
+          valueListenable: s.themeMode,
+          builder: (_, mode, __) => _RailIcon(
+            icon: mode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            label: mode == ThemeMode.dark ? 'Switch to light mode' : 'Switch to dark mode',
+            selected: false,
+            onTap: s.toggleTheme,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ValueListenableBuilder<AppUser?>(
+          valueListenable: s.auth.user,
+          builder: (_, user, __) => Tooltip(
+            message: user?.displayName ?? 'Guest · Profile',
+            excludeFromSemantics: true,
+            child: Pressable(
+              onTap: () => _go(4),
+              semanticLabel: 'Account: ${user?.displayName ?? 'Guest'}',
+              minSize: 48,
+              focusRadius: 24,
+              child: UserAvatar(user: user, size: 40),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _fullRail(BuildContext context, AppState s) {
+    final p = context.pal;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
+      child: Column(children: [
+        Row(children: [
+          _LogoButton(expanded: true, onTap: s.toggleRail),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('Gadget Mobile',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.titleSmall.copyWith(color: p.text)),
+          ),
+        ]),
+        const SizedBox(height: 24),
+        for (var i = 0; i < _items.length; i++) ...[
+          if (i == 4)
+            _SideItem(
+              selected: false,
+              icon: Icons.favorite_border_rounded,
+              label: 'Wishlist',
+              onTap: () => _openWishlist(context),
+            ),
+          _SideItem(
+            selected: index == i,
+            icon: index == i ? _items[i].$2 : _items[i].$1,
+            label: _items[i].$3,
+            badge: i == 3 ? s.cart : null,
+            onTap: () => _go(i),
+          ),
+        ],
+        const Spacer(),
+        const _ThemeSwitch(),
+        const SizedBox(height: 12),
+        const _SideAccount(),
+      ]),
+    );
+  }
+}
+
+/// The GM logo as the rail's open/close control.
+class _LogoButton extends StatelessWidget {
+  const _LogoButton({required this.expanded, required this.onTap});
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = expanded ? 'Collapse menu' : 'Expand menu';
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        semanticLabel: label,
+        toggled: expanded,
+        minSize: 48,
+        focusRadius: 14,
+        child: const AppLogo(size: 42),
+      ),
+    );
+  }
+}
+
+/// Icon-only rail entry: a tooltip gives its name, the selected one is filled.
+class _RailIcon extends StatelessWidget {
+  const _RailIcon({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.cart,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final ValueNotifier<List<CartLine>>? cart;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    Widget glyph = Icon(icon, size: 23, color: selected ? Colors.white : p.muted);
+    final cart = this.cart;
+    if (cart != null) {
+      glyph = ValueListenableBuilder<List<CartLine>>(
+        valueListenable: cart,
+        builder: (_, lines, child) {
+          final n = lines.fold<int>(0, (a, l) => a + l.qty);
+          return CountBump(
+            count: n,
+            child: Badge(
+              isLabelVisible: n > 0,
+              label: Text('$n'),
+              backgroundColor: selected ? Colors.white : p.accent2,
+              textColor: selected ? p.accent2 : p.onAccent,
+              child: child,
+            ),
+          );
+        },
+        child: glyph,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        preferBelow: false,
+        child: Pressable(
+          onTap: onTap,
+          scale: 0.95,
+          toggled: selected ? true : null,
+          semanticLabel: label,
+          focusRadius: 14,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: 52,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: selected ? kBrandGradient : null,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: glyph,
+          ),
         ),
       ),
     );
@@ -200,9 +370,11 @@ class _SideItem extends StatelessWidget {
       child: Pressable(
         scale: 0.98,
         onTap: onTap,
+        semanticLabel: label,
+        toggled: selected ? true : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
-          height: 50,
+          height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             gradient: selected ? kBrandGradient : null,
@@ -310,7 +482,7 @@ class _SideAccount extends StatelessWidget {
                   style: TextStyle(
                       color: p.text, fontWeight: FontWeight.w600, fontSize: 14)),
             ),
-            Icon(Icons.keyboard_arrow_down_rounded, color: p.muted),
+            Icon(Icons.chevron_right_rounded, color: p.muted),
           ]),
         ),
       ),

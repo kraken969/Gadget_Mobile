@@ -224,28 +224,49 @@ class _HeroCarouselState extends State<_HeroCarousel> {
   final _page = ValueNotifier<int>(0);
   Timer? _timer;
   bool _tickerOn = true;
-  bool _paused = false; // user pressed pause (WCAG 2.2.2)
-  bool _touching = false; // finger/pointer is on the carousel
+  bool _paused = false; // the shopper pressed pause (WCAG 2.2.2)
+  bool _touching = false; // a finger or mouse button is on the banner
   bool _reduceMotion = false;
+
+  static const _interval = Duration(seconds: 5);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // False while the Home tab is hidden behind another tab.
     _tickerOn = TickerMode.of(context);
+    // Reduced motion (an OS setting) still slides, but switches instantly
+    // instead of animating; the pause button stops it altogether.
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 6), (_) {
-      // Skip autoplay work when this tab isn't visible.
-      if (!_tickerOn || _paused || _touching || _reduceMotion || !_controller.hasClients) return;
-      final next = (_page.value + 1) % _banners.length;
-      _controller.animateToPage(next,
+    _restartTimer();
+  }
+
+  /// Starts the countdown to the next slide again, e.g. after a manual swipe,
+  /// so a slide the shopper just chose stays up for the full interval.
+  void _restartTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(_interval, (_) => _advance());
+  }
+
+  void _advance() {
+    // Skip while hidden, paused or touched.
+    if (!_tickerOn || _paused || _touching || !_controller.hasClients) return;
+    _goTo((_page.value + 1) % _banners.length);
+  }
+
+  void _goTo(int i) {
+    if (!_controller.hasClients) return;
+    if (_reduceMotion) {
+      _controller.jumpToPage(i);
+    } else {
+      _controller.animateToPage(i,
           duration: const Duration(milliseconds: 600), curve: Curves.easeInOutCubic);
-    });
+    }
   }
 
   @override
@@ -270,7 +291,10 @@ class _HeroCarouselState extends State<_HeroCarousel> {
             child: Stack(children: [
               Listener(
                 onPointerDown: (_) => _touching = true,
-                onPointerUp: (_) => _touching = false,
+                onPointerUp: (_) {
+                  _touching = false;
+                  _restartTimer();
+                },
                 onPointerCancel: (_) => _touching = false,
                 child: PageView.builder(
                   controller: _controller,
@@ -279,44 +303,68 @@ class _HeroCarouselState extends State<_HeroCarousel> {
                   itemBuilder: (_, i) => _BannerCard(banner: _banners[i], wide: wide),
                 ),
               ),
+              // Slide dots: the current one is long; each can be tapped.
               Positioned(
-                right: 4,
-                bottom: 0,
-                child: Pressable(
-                  onTap: () => setState(() => _paused = !_paused),
-                  semanticLabel: _paused ? 'Play banner slideshow' : 'Pause banner slideshow',
-                  minSize: 48,
-                  focusRadius: 20,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: const BoxDecoration(color: Colors.black45, shape: BoxShape.circle),
-                    child: Icon(
-                      _paused || _reduceMotion ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: wide ? 34 : 20,
-                bottom: wide ? 22 : 14,
+                left: wide ? 31 : 17,
+                bottom: wide ? 10 : 2,
                 child: ValueListenableBuilder<int>(
                   valueListenable: _page,
                   builder: (_, cur, __) => Row(children: [
                     for (var i = 0; i < _banners.length; i++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        margin: const EdgeInsets.only(right: 6),
-                        width: cur == i ? 22 : 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          color: cur == i ? Colors.white : Colors.white38,
+                      Pressable(
+                        onTap: () {
+                          _goTo(i);
+                          _restartTimer();
+                        },
+                        semanticLabel: 'Slide ${i + 1} of ${_banners.length}',
+                        toggled: cur == i,
+                        focusRadius: 8,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 12),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            width: cur == i ? 22 : 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              color: cur == i ? Colors.white : Colors.white38,
+                            ),
+                          ),
                         ),
                       ),
                   ]),
+                ),
+              ),
+              // Pause / play: shows what pressing it will do.
+              Positioned(
+                right: 6,
+                bottom: 2,
+                child: Tooltip(
+                  message: _paused ? 'Play slideshow' : 'Pause slideshow',
+                  excludeFromSemantics: true,
+                  child: Pressable(
+                    onTap: () => setState(() {
+                      _paused = !_paused;
+                      if (!_paused) _restartTimer();
+                    }),
+                    semanticLabel: _paused ? 'Play banner slideshow' : 'Pause banner slideshow',
+                    minSize: 48,
+                    focusRadius: 16,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.22),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                      ),
+                      child: Icon(
+                        _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                        size: 16,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ]),
@@ -686,7 +734,7 @@ class _FeaturedSectionState extends State<_FeaturedSection> {
       Text.rich(TextSpan(
         style: AppText.body.copyWith(color: p.muted),
         children: [
-          const TextSpan(text: 'Hand-picked picks just for you '),
+          const TextSpan(text: 'Hand-picked for you '),
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Icon(Icons.favorite_rounded, size: 16, color: p.accent),

@@ -24,6 +24,10 @@ class AppState {
   final favorites = ValueNotifier<Set<String>>(const {});
   final themeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
   final tab = ValueNotifier<int>(0);
+
+  /// Wide-screen side rail: false = icons only, true = full panel with labels.
+  /// A device setting, like the theme.
+  final railExpanded = ValueNotifier<bool>(false);
   final coupon = ValueNotifier<String?>(null);
   final orders = ValueNotifier<List<Order>>(const []);
   final addresses = ValueNotifier<List<Address>>(const []);
@@ -76,6 +80,7 @@ class AppState {
           themeMode.value =
               ThemeMode.values.firstWhere((m) => m.name == t, orElse: () => themeMode.value);
         }
+        railExpanded.value = prefs.getBool('railExpanded') ?? false;
       } catch (e) {
         debugPrint('Saved theme could not be read: $e');
       }
@@ -86,6 +91,7 @@ class AppState {
     _restore();
 
     themeMode.addListener(_saveTheme);
+    railExpanded.addListener(_saveRail);
     for (final n in <Listenable>[favorites, recent, orders, addresses, cart, coupon]) {
       n.addListener(_scheduleSave);
     }
@@ -101,6 +107,7 @@ class AppState {
     _saveTimer?.cancel();
     auth.user.removeListener(_onUserChanged);
     themeMode.removeListener(_saveTheme);
+    railExpanded.removeListener(_saveRail);
     auth.dispose();
   }
 
@@ -201,6 +208,15 @@ class AppState {
     if (p == null) return;
     unawaited(p.setString('theme', themeMode.value.name).catchError((Object e) {
       debugPrint('Could not save theme: $e');
+      return false;
+    }));
+  }
+
+  void _saveRail() {
+    final p = _prefs;
+    if (p == null) return;
+    unawaited(p.setBool('railExpanded', railExpanded.value).catchError((Object e) {
+      debugPrint('Could not save the sidebar setting: $e');
       return false;
     }));
   }
@@ -358,6 +374,8 @@ class AppState {
 
   void toggleTheme() => themeMode.value =
       themeMode.value == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+
+  void toggleRail() => railExpanded.value = !railExpanded.value;
 
   // ───────────────────────── Addresses ─────────────────────────
   Address? get defaultAddress {

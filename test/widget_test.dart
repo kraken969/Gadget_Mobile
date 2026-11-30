@@ -31,9 +31,19 @@ void main() {
     expect(state.tab.value, 0);
   });
 
-  testWidgets('desktop width shows the side rail', (tester) async {
-    await boot(tester, size: const Size(3000, 2000)); // 1200 x 800 logical
-    expect(find.text('Wishlist'), findsWidgets);
+  testWidgets('desktop rail starts as icons and the logo opens it', (tester) async {
+    final state = await boot(tester, size: const Size(3000, 2000)); // 1200 x 800 logical
+    expect(find.byTooltip('Expand menu'), findsOneWidget);
+    expect(find.text('Wishlist'), findsNothing);
+
+    await tester.tap(find.byTooltip('Expand menu'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(state.railExpanded.value, isTrue);
+    expect(find.text('Wishlist'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Collapse menu'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('Wishlist'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
