@@ -450,7 +450,7 @@ class AppState {
     if (fromCart) clearCart();
     return order;
   }
-
+ ///
   String _nextOrderId() {
     String id;
     do {
