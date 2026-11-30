@@ -36,7 +36,7 @@ class ProductArt extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     if (contained) {
-      return _ContainedArt(product, imageIndex, padding, dark, decodeWidth ?? 480);
+      return _ContainedArt(product, imageIndex, padding, dark, decodeWidth ?? 720);
     }
     final painted = RepaintBoundary(
       child: CustomPaint(
@@ -86,25 +86,16 @@ class _ContainedArt extends StatelessWidget {
     if (photos.isEmpty) {
       return RepaintBoundary(child: paint(_Layer.all, inset: padding));
     }
-    // Photo: shared backdrop + centred, uncropped image. The painted device is
-    // only the fallback if the photo fails to load.
+    // Photo: full-bleed, centred (BoxFit.cover) like a store thumbnail. The
+    // painted device is only the fallback if the photo fails to load.
     return RepaintBoundary(
-      child: Stack(fit: StackFit.expand, children: [
-        paint(_Layer.backdrop),
-        Padding(
-          padding: EdgeInsets.all(padding),
-          child: Center(
-            child: _Photo(
-              src: photos[imageIndex.clamp(0, photos.length - 1)],
-              fit: BoxFit.contain,
-              dark: dark,
-              fallback: paint(_Layer.device),
-              bare: true,
-              decodeWidth: decodeWidth,
-            ),
-          ),
-        ),
-      ]),
+      child: _Photo(
+        src: photos[imageIndex.clamp(0, photos.length - 1)],
+        fit: BoxFit.cover,
+        dark: dark,
+        fallback: paint(_Layer.all, inset: padding),
+        decodeWidth: decodeWidth,
+      ),
     );
   }
 }

@@ -784,7 +784,12 @@ Product productById(String id) => kProducts.firstWhere((p) => p.id == id);
 final Map<String, List<String>> kProductImages = {};
 
 extension ProductPhotos on Product {
-  List<String> get images => kProductImages[id] ?? const [];
+  List<String> get images {
+    final list = kProductImages[id];
+    if (list == null || list.length < 2) return list ?? const [];
+    // Same photo listed twice (e.g. found in assets/ AND added by hand) = one photo.
+    return list.toSet().toList(growable: false);
+  }
 }
 
 /// Scans bundled assets for photos that match product ids. Never throws.

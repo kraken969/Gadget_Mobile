@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../typography.dart';
 import '../widgets/common.dart';
 import '../widgets/layout.dart';
 import '../widgets/product_art.dart';
@@ -162,14 +163,20 @@ class _LineTile extends StatelessWidget {
       key: ValueKey(line.key),
       direction: DismissDirection.endToStart,
       onDismissed: (_) {
-        state.remove(line);
-        toast(context, 'Removed from cart', icon: Icons.delete_outline_rounded);
+        final index = state.remove(line);
+        toast(
+          context,
+          'Removed from cart',
+          icon: Icons.delete_outline_rounded,
+          actionLabel: 'Undo',
+          onAction: () => state.restore(line, index),
+        );
       },
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 24),
         decoration: BoxDecoration(
-          color: const Color(0xFFEF4444),
+          color: p.danger,
           borderRadius: BorderRadius.circular(20),
         ),
         child: const Icon(Icons.delete_rounded, color: Colors.white),
@@ -212,7 +219,22 @@ class _LineTile extends StatelessWidget {
                 const SizedBox(width: 8),
                 _Stepper(
                   qty: line.qty,
-                  onMinus: () => state.setQty(line, line.qty - 1),
+                  removeMode: line.qty <= 1,
+                  productName: pr.title,
+                  onMinus: () {
+                    if (line.qty <= 1) {
+                      final index = state.remove(line);
+                      toast(
+                        context,
+                        'Removed from cart',
+                        icon: Icons.delete_outline_rounded,
+                        actionLabel: 'Undo',
+                        onAction: () => state.restore(line, index),
+                      );
+                    } else {
+                      state.setQty(line, line.qty - 1);
+                    }
+                  },
                   onPlus: line.qty >= pr.stock ? null : () => state.setQty(line, line.qty + 1),
                 ),
               ]),
@@ -225,18 +247,28 @@ class _LineTile extends StatelessWidget {
 }
 
 class _Stepper extends StatelessWidget {
-  const _Stepper({required this.qty, required this.onMinus, required this.onPlus});
+  const _Stepper({
+    required this.qty,
+    required this.onMinus,
+    required this.onPlus,
+    required this.removeMode,
+    required this.productName,
+  });
   final int qty;
   final VoidCallback onMinus;
   final VoidCallback? onPlus;
+  final bool removeMode;
+  final String productName;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    Widget btn(IconData i, VoidCallback? t, String label) => Pressable(
+    // 30px visual, 48px hit area (Pressable.minSize).
+    Widget btn(IconData i, VoidCallback? t, String label, {Color? color}) => Pressable(
           onTap: t,
           semanticLabel: label,
-          minTapSize: 48,
+          minSize: 48,
+          focusRadius: 9,
           child: Opacity(
             opacity: t == null ? 0.35 : 1,
             child: Container(
@@ -247,21 +279,26 @@ class _Stepper extends StatelessWidget {
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(color: p.border),
               ),
-              child: Icon(i, size: 16),
+              child: Icon(i, size: 16, color: color),
             ),
           ),
         );
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      btn(Icons.remove_rounded, onMinus, 'Decrease quantity'),
+      btn(
+        removeMode ? Icons.delete_outline_rounded : Icons.remove_rounded,
+        onMinus,
+        removeMode ? 'Remove $productName from cart' : 'Decrease quantity of $productName',
+        color: removeMode ? p.dangerText : null,
+      ),
       Semantics(
         label: 'Quantity $qty',
         excludeSemantics: true,
         child: SizedBox(
-        width: 30,
-        child: Text('$qty',
-            textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
-      )),
-      btn(Icons.add_rounded, onPlus, 'Increase quantity'),
+          width: 24,
+          child: Text('$qty', textAlign: TextAlign.center, style: AppText.bodyStrong),
+        ),
+      ),
+      btn(Icons.add_rounded, onPlus, 'Increase quantity of $productName'),
     ]);
   }
 }
@@ -310,12 +347,12 @@ class _CouponBoxState extends State<_CouponBox> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: kGreen.withValues(alpha: 0.12),
+              color: p.success.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: kGreen.withValues(alpha: 0.5)),
+              border: Border.all(color: p.success.withValues(alpha: 0.5)),
             ),
             child: Row(children: [
-              const Icon(Icons.check_circle_rounded, color: kGreen, size: 20),
+              Icon(Icons.check_circle_rounded, color: p.successText, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

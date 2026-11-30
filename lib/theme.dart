@@ -15,9 +15,24 @@ class Palette {
     required this.accent,
     required this.accent2,
     required this.onAccent,
+    required this.success,
+    required this.warning,
+    required this.danger,
+    required this.rating,
+    this.onBadge = const Color(0xFFFFFFFF),
   });
 
   final Color bg, surface, surface2, border, text, muted, accent, accent2, onAccent;
+
+  /// Semantic colours. `success`/`warning`/`danger` are dark enough to carry
+  /// white [onBadge] text at WCAG AA (>= 4.5:1) as badge fills; the `*Text`
+  /// getters give readable text colours on the surface.
+  final Color success, warning, danger, rating, onBadge;
+
+  /// Readable green for *text* on this theme's surfaces.
+  Color get successText => this == Palette.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+  Color get warningText => this == Palette.dark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
+  Color get dangerText => this == Palette.dark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
 
   static const dark = Palette(
     bg: Color(0xFF080618),
@@ -29,6 +44,10 @@ class Palette {
     accent: Color(0xFF8B5CF6),
     accent2: Color(0xFF6D28D9),
     onAccent: Color(0xFFFFFFFF),
+    success: Color(0xFF15803D),
+    warning: Color(0xFFC2410C),
+    danger: Color(0xFFB91C1C),
+    rating: Color(0xFFFBBF24),
   );
 
   static const light = Palette(
@@ -41,19 +60,16 @@ class Palette {
     accent: Color(0xFF7C3AED),
     accent2: Color(0xFF5B21B6),
     onAccent: Color(0xFFFFFFFF),
+    success: Color(0xFF15803D),
+    warning: Color(0xFFC2410C),
+    danger: Color(0xFFB91C1C),
+    rating: Color(0xFFD97706),
   );
 }
 
 const Color kOrange = Color(0xFFF97316);
 const Color kGreen = Color(0xFF22C55E);
 const Color kRed = Color(0xFFEF4444);
-
-/// Badge fills that pass WCAG AA (>= 4.5:1) with white 12px text.
-const Color kBadgeGreen = Color(0xFF15803D);
-const Color kBadgeOrange = Color(0xFFC2410C);
-const Color kBadgeRed = Color(0xFFB91C1C);
-const Color kBadgeViolet = Color(0xFF6D28D9);
-const Color kOnBadge = Color(0xFFFFFFFF);
 
 /// Brand gradient used for primary buttons, selected nav items and banners.
 const LinearGradient kBrandGradient = LinearGradient(

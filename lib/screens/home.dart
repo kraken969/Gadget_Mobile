@@ -9,12 +9,12 @@ import '../state.dart';
 import '../theme.dart';
 import '../typography.dart';
 import '../widgets/common.dart';
+import '../widgets/header.dart';
 import '../widgets/layout.dart';
 import '../widgets/product_art.dart';
 import '../widgets/product_card.dart';
 import 'catalog.dart';
 import 'orders.dart';
-import 'shell.dart' show UserAvatar;
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -145,12 +145,6 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-void _openSearch(BuildContext context) {
-  Navigator.of(context).push(constrainedRoute(
-    const CatalogScreen(category: null, autofocus: true, showBack: true, heroPrefix: 'search'),
-  ));
-}
-
 /// Wide: search + bell + cart + avatar. Phone: logo and title with the same actions,
 /// the search field sits underneath.
 class _TopBar extends StatelessWidget {
@@ -162,54 +156,7 @@ class _TopBar extends StatelessWidget {
     final p = context.pal;
     final s = AppScope.of(context);
 
-    final actions = Row(mainAxisSize: MainAxisSize.min, children: [
-      ValueListenableBuilder<List<Order>>(
-        valueListenable: s.orders,
-        builder: (context, orders, _) {
-          final n = orders.where((o) => o.isActive).length;
-          return _BarIcon(
-            icon: Icons.notifications_none_rounded,
-            count: n,
-            onTap: () {
-              if (n == 0) {
-                toast(context, 'You are all caught up');
-              } else {
-                final o = orders.firstWhere((o) => o.isActive);
-                openOrder(context, o.id);
-              }
-            },
-          );
-        },
-      ),
-      const SizedBox(width: 6),
-      ValueListenableBuilder<List<CartLine>>(
-        valueListenable: s.cart,
-        builder: (_, __, ___) => _BarIcon(
-          icon: Icons.shopping_cart_outlined,
-          count: s.cartCount,
-          onTap: () => s.tab.value = 3,
-        ),
-      ),
-      if (wide) ...[
-        const SizedBox(width: 10),
-        ValueListenableBuilder<AppUser?>(
-          valueListenable: s.auth.user,
-          builder: (_, user, __) => Pressable(
-            onTap: () => s.tab.value = 4,
-            child: UserAvatar(user: user, size: 44),
-          ),
-        ),
-      ] else ...[
-        const SizedBox(width: 6),
-        ValueListenableBuilder<ThemeMode>(
-          valueListenable: s.themeMode,
-          builder: (_, mode, __) => _BarIcon(
-            icon: mode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            onTap: s.toggleTheme,
-          ),
-        ),
-      ],
-    ]);
+    final actions = HeaderActions(avatar: wide, theme: !wide);
 
     if (wide) {
       return Padding(
@@ -220,7 +167,7 @@ class _TopBar extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 720),
-                child: _SearchBar(onTap: () => _openSearch(context)),
+                child: HeaderSearch(onTap: () => openSearch(context)),
               ),
             ),
           ),
@@ -261,70 +208,9 @@ class _TopBar extends StatelessWidget {
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.only(right: 6),
-          child: _SearchBar(onTap: () => _openSearch(context)),
+          child: HeaderSearch(onTap: () => openSearch(context)),
         ),
       ]),
-    );
-  }
-}
-
-class _BarIcon extends StatelessWidget {
-  const _BarIcon({required this.icon, required this.onTap, this.count = 0});
-  final IconData icon;
-  final VoidCallback onTap;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Pressable(
-      onTap: onTap,
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Center(
-          child: Badge(
-            isLabelVisible: count > 0,
-            label: Text('$count'),
-            backgroundColor: kRed,
-            textColor: Colors.white,
-            child: Icon(icon, size: 26, color: p.text),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SearchBar extends StatelessWidget {
-  const _SearchBar({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Pressable(
-      onTap: onTap,
-      scale: 0.99,
-      child: Container(
-        height: 50,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: p.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: p.border),
-        ),
-        child: Row(children: [
-          Icon(Icons.search_rounded, color: p.muted),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text('Search laptops, phones, brands…',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.body.copyWith(color: p.muted, fontSize: 15)),
-          ),
-        ]),
-      ),
     );
   }
 }
@@ -358,12 +244,16 @@ class _HeroCarouselState extends State<_HeroCarousel> {
   final _page = ValueNotifier<int>(0);
   Timer? _timer;
   bool _tickerOn = true;
+  bool _paused = false; // user pressed pause (WCAG 2.2.2)
+  bool _touching = false; // finger/pointer is on the carousel
+  bool _reduceMotion = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // False while the Home tab is hidden behind another tab.
     _tickerOn = TickerMode.of(context);
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
@@ -371,8 +261,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
     super.initState();
     _timer = Timer.periodic(const Duration(seconds: 6), (_) {
       // Skip autoplay work when this tab isn't visible.
-      if (!_tickerOn || !_controller.hasClients) return;
-      if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
+      if (!_tickerOn || _paused || _touching || _reduceMotion || !_controller.hasClients) return;
       final next = (_page.value + 1) % _banners.length;
       _controller.animateToPage(next,
           duration: const Duration(milliseconds: 600), curve: Curves.easeInOutCubic);
@@ -399,11 +288,36 @@ class _HeroCarouselState extends State<_HeroCarousel> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),
             child: Stack(children: [
-              PageView.builder(
-                controller: _controller,
-                itemCount: _banners.length,
-                onPageChanged: (i) => _page.value = i,
-                itemBuilder: (_, i) => _BannerCard(banner: _banners[i], wide: wide),
+              Listener(
+                onPointerDown: (_) => _touching = true,
+                onPointerUp: (_) => _touching = false,
+                onPointerCancel: (_) => _touching = false,
+                child: PageView.builder(
+                  controller: _controller,
+                  itemCount: _banners.length,
+                  onPageChanged: (i) => _page.value = i,
+                  itemBuilder: (_, i) => _BannerCard(banner: _banners[i], wide: wide),
+                ),
+              ),
+              Positioned(
+                right: 4,
+                bottom: 0,
+                child: Pressable(
+                  onTap: () => setState(() => _paused = !_paused),
+                  semanticLabel: _paused ? 'Play banner slideshow' : 'Pause banner slideshow',
+                  minSize: 48,
+                  focusRadius: 20,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: const BoxDecoration(color: Colors.black45, shape: BoxShape.circle),
+                    child: Icon(
+                      _paused || _reduceMotion ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
               ),
               Positioned(
                 left: wide ? 34 : 20,
@@ -619,7 +533,7 @@ class _CategoryRow extends StatelessWidget {
             CatalogScreen(category: null, showBack: true, initialBrand: b, heroPrefix: 'cat-$b'),
           ));
         }),
-      _Cat('More', Icons.apps_rounded, (c, s) => _openSearch(c)),
+      _Cat('More', Icons.apps_rounded, (c, s) => openSearch(c)),
     ];
     final s = AppScope.of(context);
     return LayoutBuilder(builder: (context, c) {
@@ -955,7 +869,7 @@ class _HRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: cardHeightFor(200, MediaQuery.textScalerOf(context).scale(1)),
+      height: cardHeightFor(200, textScaleOf(context)),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),

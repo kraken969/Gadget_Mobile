@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth.dart';
 import 'data.dart';
@@ -28,6 +31,72 @@ class AppState {
 
   int _orderSeq = 24102;
 
+  // ───────────────────────── Persistence ─────────────────────────
+  // Wishlist, addresses, orders, theme and payment choice survive restarts
+  // (shared_preferences: localStorage on web). Swap for Firestore later.
+  SharedPreferences? _prefs;
+  Timer? _saveTimer;
+
+  /// Loads saved data over the seed data. Never throws.
+  Future<void> load() async {
+    try {
+      final prefs = _prefs = await SharedPreferences.getInstance();
+      final fav = prefs.getStringList('favorites');
+      if (fav != null) favorites.value = fav.where(_known).toSet();
+      final rec = prefs.getStringList('recent');
+      if (rec != null) recent.value = rec.where(_known).toList();
+      final adr = prefs.getString('addresses');
+      if (adr != null) {
+        addresses.value = [
+          for (final m in (jsonDecode(adr) as List).cast<Map<String, dynamic>>())
+            Address.fromJson(m),
+        ];
+      }
+      final ord = prefs.getString('orders');
+      if (ord != null) {
+        orders.value = [
+          for (final m in (jsonDecode(ord) as List).cast<Map<String, dynamic>>())
+            Order.fromJson(m, productById),
+        ];
+      }
+      final theme = prefs.getString('theme');
+      if (theme != null) {
+        themeMode.value = ThemeMode.values.firstWhere((m) => m.name == theme,
+            orElse: () => themeMode.value);
+      }
+      lastPaymentMethod = prefs.getInt('payment') ?? 0;
+      _orderSeq = math.max(_orderSeq, prefs.getInt('orderSeq') ?? 0);
+    } catch (e) {
+      debugPrint('Saved data could not be read, starting fresh: $e');
+    }
+    for (final n in [favorites, recent, orders, addresses, themeMode]) {
+      n.addListener(_scheduleSave);
+    }
+  }
+
+  bool _known(String id) => kProducts.any((p) => p.id == id);
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 400), _save);
+  }
+
+  Future<void> _save() async {
+    final p = _prefs;
+    if (p == null) return;
+    try {
+      await p.setStringList('favorites', favorites.value.toList());
+      await p.setStringList('recent', recent.value);
+      await p.setString('addresses', jsonEncode([for (final a in addresses.value) a.toJson()]));
+      await p.setString('orders', jsonEncode([for (final o in orders.value) o.toJson()]));
+      await p.setString('theme', themeMode.value.name);
+      await p.setInt('payment', lastPaymentMethod);
+      await p.setInt('orderSeq', _orderSeq);
+    } catch (e) {
+      debugPrint('Could not save: $e');
+    }
+  }
+
   /// Remembers the last few products the shopper opened (newest first).
   void markViewed(String id) {
     final list = [id, ...recent.value.where((x) => x != id)];
@@ -50,15 +119,30 @@ class AppState {
   }
 
   void setQty(CartLine line, int qty) {
-    if (qty <= 0) return remove(line);
+    if (qty <= 0) {
+      remove(line);
+      return;
+    }
     cart.value = [
       for (final l in cart.value)
         if (l.key == line.key) l.withQty(qty.clamp(1, l.product.stock)) else l,
     ];
   }
 
-  void remove(CartLine line) =>
-      cart.value = cart.value.where((l) => l.key != line.key).toList();
+  /// Removes [line] and returns the index it had, so [restore] can undo it.
+  int remove(CartLine line) {
+    final i = cart.value.indexWhere((l) => l.key == line.key);
+    cart.value = cart.value.where((l) => l.key != line.key).toList();
+    return i;
+  }
+
+  /// Puts a removed line back at [index] with its original quantity.
+  void restore(CartLine line, int index) {
+    if (cart.value.any((l) => l.key == line.key)) return;
+    final lines = [...cart.value];
+    lines.insert(index.clamp(0, lines.length), line);
+    cart.value = lines;
+  }
 
   void clearCart() {
     cart.value = const [];
@@ -141,13 +225,24 @@ class AppState {
       ];
 
   // ───────────────────────── Orders ─────────────────────────
-  Order placeOrder({required Address address, required String payment, required bool express}) {
-    final sub = subtotal;
+  /// Payment method index used last, pre-selected on the next checkout.
+  int lastPaymentMethod = 0;
+
+  /// Places an order for the cart, or for just [lines] ("Buy now") — in that
+  /// case the cart is left untouched.
+  Order placeOrder({
+    required Address address,
+    required String payment,
+    required bool express,
+    List<CartLine>? lines,
+  }) {
+    final src = lines ?? cart.value;
+    final sub = src.fold<int>(0, (t, l) => t + l.total);
     final order = Order(
       id: 'GM-${++_orderSeq}',
       createdAt: DateTime.now(),
       items: [
-        for (final l in cart.value)
+        for (final l in src)
           OrderItem(l.product, l.product.variants[l.variant].label, l.unit, l.qty),
       ],
       subtotal: sub,
@@ -159,7 +254,7 @@ class AppState {
       express: express,
     );
     orders.value = [order, ...orders.value];
-    clearCart();
+    if (lines == null) clearCart();
     return order;
   }
 

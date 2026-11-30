@@ -454,12 +454,12 @@ class _SetupNotice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: kOrange.withValues(alpha: 0.1),
+        color: p.warning.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: kOrange.withValues(alpha: 0.5)),
+        border: Border.all(color: p.warning.withValues(alpha: 0.5)),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Icon(Icons.info_outline_rounded, color: kOrange, size: 22),
+        Icon(Icons.info_outline_rounded, color: p.warningText, size: 22),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -602,9 +602,9 @@ class _StrengthMeter extends StatelessWidget {
     const colors = [
       Colors.transparent,
       Color(0xFFEF4444),
-      kOrange,
+      Color(0xFFF97316),
       Color(0xFFEAB308),
-      kGreen,
+      Color(0xFF22C55E),
     ];
     return Padding(
       padding: const EdgeInsets.only(top: 10),

@@ -17,9 +17,9 @@ extension OrderStatusX on OrderStatus {
       };
 
   Color get color => switch (this) {
-        OrderStatus.processing => kOrange,
+        OrderStatus.processing => const Color(0xFFF97316),
         OrderStatus.shipped => const Color(0xFF38BDF8),
-        OrderStatus.delivered => kGreen,
+        OrderStatus.delivered => const Color(0xFF22C55E),
         OrderStatus.cancelled => const Color(0xFFEF4444),
       };
 

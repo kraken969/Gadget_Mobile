@@ -12,9 +12,9 @@ String baht(int v) {
 
 /// Tap target with a springy press-scale and haptic tick.
 ///
-/// Exposes a button role to screen readers, is reachable with Tab and
-/// activates with Enter/Space, and draws a focus ring. [minTapSize] grows the
-/// hit area to 48dp without changing the visual size of [child].
+/// Exposes a button role + [semanticLabel] to screen readers, is reachable by
+/// Tab on web/desktop (Enter/Space activate it) and draws a 2px focus ring.
+/// [minSize] grows the hit area (visuals stay as drawn) to meet 48dp targets.
 class Pressable extends StatefulWidget {
   const Pressable({
     super.key,
@@ -23,22 +23,18 @@ class Pressable extends StatefulWidget {
     this.scale = 0.97,
     this.semanticLabel,
     this.toggled,
-    this.minTapSize = 0,
-    this.focusRadius = 12,
+    this.minSize,
+    this.focusRadius = 14,
+    this.excludeSemantics = false,
   });
   final Widget child;
   final VoidCallback? onTap;
   final double scale;
-
-  /// Read by TalkBack/VoiceOver. Leave null if [child] already has text.
   final String? semanticLabel;
-
-  /// Non-null for toggle buttons (wishlist heart, theme switch).
   final bool? toggled;
-
-  /// Minimum hit-area (dp). Use 48 for small icon-only controls.
-  final double minTapSize;
+  final double? minSize;
   final double focusRadius;
+  final bool excludeSemantics;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -53,70 +49,62 @@ class _PressableState extends State<Pressable> {
   }
 
   void _activate() {
-    if (widget.onTap == null) return;
+    final cb = widget.onTap;
+    if (cb == null) return;
     HapticFeedback.selectionClick();
-    widget.onTap!();
+    cb();
   }
 
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
     final enabled = widget.onTap != null;
-
-    Widget visual = AnimatedScale(
+    Widget body = AnimatedScale(
       scale: _down && !reduce ? widget.scale : 1,
       duration: reduce ? Duration.zero : const Duration(milliseconds: 120),
       curve: Curves.easeOut,
       child: widget.child,
     );
-
     if (_focused) {
-      visual = DecoratedBox(
+      body = DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(widget.focusRadius),
           border: Border.all(color: context.pal.accent, width: 2),
         ),
-        child: visual,
+        child: body,
       );
     }
-
-    if (widget.minTapSize > 0) {
-      visual = ConstrainedBox(
-        constraints: BoxConstraints(
-            minWidth: widget.minTapSize, minHeight: widget.minTapSize),
-        child: Center(widthFactor: 1, heightFactor: 1, child: visual),
+    if (widget.minSize != null) {
+      body = ConstrainedBox(
+        constraints: BoxConstraints(minWidth: widget.minSize!, minHeight: widget.minSize!),
+        child: Center(widthFactor: 1, heightFactor: 1, child: body),
       );
     }
-
     return Semantics(
       button: true,
       enabled: enabled,
       toggled: widget.toggled,
       label: widget.semanticLabel,
+      excludeSemantics: widget.excludeSemantics || widget.semanticLabel != null,
       onTap: enabled ? _activate : null,
-      child: ExcludeSemantics(
-        excluding: widget.semanticLabel != null,
-        child: FocusableActionDetector(
-          enabled: enabled,
-          mouseCursor:
-              enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          onShowFocusHighlight: (v) => setState(() => _focused = v),
-          actions: {
-            ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-              _activate();
-              return null;
-            }),
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => _set(true),
-            onTapUp: (_) => _set(false),
-            onTapCancel: () => _set(false),
-            onTap: enabled ? _activate : null,
-            child: visual,
-          ),
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            _activate();
+            return null;
+          }),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: enabled ? (_) => _set(true) : null,
+          onTapUp: enabled ? (_) => _set(false) : null,
+          onTapCancel: () => _set(false),
+          onTap: enabled ? _activate : null,
+          child: body,
         ),
       ),
     );
@@ -124,6 +112,7 @@ class _PressableState extends State<Pressable> {
 }
 
 /// Staggered fade + rise entrance. Cheap: one tween, no controller.
+/// Skipped entirely when the OS asks for reduced motion.
 class FadeSlideIn extends StatelessWidget {
   const FadeSlideIn({super.key, required this.child, this.index = 0});
   final Widget child;
@@ -146,25 +135,72 @@ class FadeSlideIn extends StatelessWidget {
   }
 }
 
+/// Briefly scales [child] up when [count] changes, so a cart badge update is
+/// noticed. No-op under reduced motion.
+class CountBump extends StatefulWidget {
+  const CountBump({super.key, required this.count, required this.child});
+  final int count;
+  final Widget child;
+
+  @override
+  State<CountBump> createState() => _CountBumpState();
+}
+
+class _CountBumpState extends State<CountBump> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.28).chain(CurveTween(curve: Curves.easeOut)), weight: 40),
+    TweenSequenceItem(tween: Tween(begin: 1.28, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 60),
+  ]).animate(_c);
+
+  @override
+  void didUpdateWidget(CountBump old) {
+    super.didUpdateWidget(old);
+    if (old.count != widget.count && !MediaQuery.disableAnimationsOf(context)) {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ScaleTransition(scale: _scale, child: widget.child);
+}
+
 class SpecChip extends StatelessWidget {
-  const SpecChip(this.text, {super.key});
+  const SpecChip(this.text, {super.key, this.icon});
   final String text;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: icon == null ? 9 : 11, vertical: icon == null ? 4 : 7),
       decoration: BoxDecoration(
         color: p.accent2.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(icon == null ? 8 : 12),
         border: Border.all(color: p.accent2.withValues(alpha: 0.35)),
       ),
-      child: Text(
-        text,
-        maxLines: 1,
-        style: AppText.label.copyWith(color: p.accent2),
-      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[
+          Icon(icon, size: 16, color: p.accent),
+          const SizedBox(width: 7),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.label.copyWith(color: icon == null ? p.accent2 : p.accent),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -176,39 +212,38 @@ class ConditionBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     final String label;
     final Color color;
     IconData? icon;
+    // Fills are dark enough for white text at >= 4.5:1 (WCAG AA).
     if (discount != null && discount! > 0) {
       label = '-$discount%';
-      color = kBadgeRed;
+      color = p.danger;
     } else if (secondHand) {
       label = '2nd Hand';
-      color = kBadgeOrange;
+      color = p.warning;
     } else if (bestSeller) {
       label = 'Best Seller';
-      color = kBadgeViolet;
-      icon = Icons.local_fire_department_rounded;
+      color = const Color(0xFF6D28D9);
+      icon = Icons.star_rounded;
     } else {
       label = 'New';
-      color = kBadgeGreen;
+      color = p.success;
     }
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: Container(
+    return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[
-          Icon(icon, size: 13, color: const Color(0xFFFFB4A2)),
+          Icon(icon, size: 14, color: p.onBadge),
           const SizedBox(width: 3),
         ],
         Text(label,
-            style: const TextStyle(
-                color: kOnBadge, fontWeight: FontWeight.w800, fontSize: 12)),
+            style: AppText.label.copyWith(
+                color: p.onBadge, fontWeight: FontWeight.w800, fontSize: 12)),
       ]),
-    ));
+    );
   }
 }
 
@@ -225,37 +260,29 @@ class RoundIconButton extends StatelessWidget {
   final VoidCallback onTap;
   final Color? color;
   final double size;
-
-  /// Required for good a11y; falls back to a name derived from [icon].
   final String? semanticLabel;
-
-  static String? _fallback(IconData i) {
-    if (i == Icons.arrow_back_rounded) return 'Back';
-    if (i == Icons.ios_share_rounded) return 'Share';
-    if (i == Icons.close_rounded) return 'Close';
-    if (i == Icons.add_rounded) return 'Add';
-    if (i == Icons.edit_rounded) return 'Edit';
-    if (i == Icons.delete_outline_rounded) return 'Delete';
-    return null;
-  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Pressable(
-      onTap: onTap,
-      semanticLabel: semanticLabel ?? _fallback(icon),
-      minTapSize: 48,
-      focusRadius: 24,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: p.surface.withValues(alpha: 0.85),
-          shape: BoxShape.circle,
-          border: Border.all(color: p.border),
+    return Tooltip(
+      message: semanticLabel ?? '',
+      excludeFromSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        semanticLabel: semanticLabel,
+        minSize: 48,
+        focusRadius: size,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: p.surface.withValues(alpha: 0.85),
+            shape: BoxShape.circle,
+            border: Border.all(color: p.border),
+          ),
+          child: Icon(icon, size: size * 0.5, color: color ?? p.text),
         ),
-        child: Icon(icon, size: size * 0.5, color: color ?? p.text),
       ),
     );
   }
@@ -372,24 +399,40 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-void toast(BuildContext context, String msg, {IconData icon = Icons.check_circle_rounded}) {
+void toast(
+  BuildContext context,
+  String msg, {
+  IconData icon = Icons.check_circle_rounded,
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration? duration,
+}) {
   final p = context.pal;
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
   m.showSnackBar(SnackBar(
     behavior: SnackBarBehavior.floating,
     margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-    duration: const Duration(milliseconds: 1800),
+    // Actionable toasts stay longer so people have time to use them.
+    duration: duration ??
+        (actionLabel != null ? const Duration(seconds: 5) : const Duration(milliseconds: 2200)),
     backgroundColor: p.surface2,
     elevation: 6,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(14),
       side: BorderSide(color: p.border),
     ),
+    action: actionLabel == null
+        ? null
+        : SnackBarAction(
+            label: actionLabel,
+            textColor: p.accent,
+            onPressed: onAction ?? () {},
+          ),
     content: Row(children: [
       Icon(icon, color: p.accent, size: 20),
       const SizedBox(width: 10),
-      Expanded(child: Text(msg, style: TextStyle(color: p.text, fontWeight: FontWeight.w600))),
+      Expanded(child: Text(msg, style: AppText.bodyStrong.copyWith(color: p.text))),
     ]),
   ));
 }
@@ -426,6 +469,20 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// Estimated delivery date: [businessDays] working days from [from], e.g.
+/// "Tue 3 Dec". Weekends are skipped.
+String deliveryBy({int businessDays = 3, DateTime? from}) {
+  var d = from ?? DateTime.now();
+  var left = businessDays;
+  while (left > 0) {
+    d = d.add(const Duration(days: 1));
+    if (d.weekday <= DateTime.friday) left--;
+  }
+  return '${_weekdays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -489,8 +546,9 @@ class AppTextField extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: c, width: w),
         );
-    const red = Color(0xFFEF4444);
+    final red = p.danger;
     return TextFormField(
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       controller: controller,
       keyboardType: keyboardType,
       validator: validator,
@@ -548,8 +606,8 @@ class OrderSummary extends StatelessWidget {
     return SurfaceCard(
       child: Column(children: [
         row('Subtotal', baht(subtotal)),
-        if (discount > 0) row('Discount', '-${baht(discount)}', color: kGreen),
-        row('Delivery', shipping == 0 ? 'Free' : baht(shipping), color: shipping == 0 ? kGreen : null),
+        if (discount > 0) row('Discount', '-${baht(discount)}', color: p.successText),
+        row('Delivery', shipping == 0 ? 'Free' : baht(shipping), color: shipping == 0 ? p.successText : null),
         row('VAT', 'Included'),
         Divider(color: p.border, height: 22),
         row('Total', baht(subtotal - discount + shipping), bold: true),

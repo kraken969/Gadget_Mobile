@@ -12,6 +12,8 @@ Future<void> main() async {
   final state = AppState();
   // Never throws: if Firebase isn't configured the app simply runs without sign-in.
   await state.auth.init();
+  // Restores wishlist, addresses, orders and theme from the last session.
+  await state.load();
   // Picks up photos from assets/images/ (named after product ids). Never throws.
   await loadProductImages();
   runApp(JmApp(state: state));
@@ -31,8 +33,9 @@ class JmApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           title: 'Gadget Mobile',
           builder: (context, child) {
-            // Honour the user's font size (up to 2x). Product cards grow with
-            // it via cardHeightFor(..., textScale).
+            // Respect the OS text size (up to 2x). Product cards grow with the
+            // scale (see cardBodyFor); only dense chrome like nav labels is
+            // clamped locally. Beyond 2x layouts stop being designed for.
             final mq = MediaQuery.of(context);
             return MediaQuery(
               data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 2.0)),

@@ -13,20 +13,23 @@ import 'product_art.dart';
 /// Image area height follows the card width (desktop ~180-200, tablet ~160-180,
 /// phone ~140-160) so every card in a grid has the same, compact picture area.
 const double kCardWideAt = 260;
-double cardImageHeight(double width) => (width * 0.6).clamp(140.0, 200.0);
+double cardImageHeight(double width) => (width * 0.54).clamp(140.0, 224.0);
 
-/// Text/price/button area. Cards >= 260px wide put price and button on one row.
-///
-/// [textScale] (from `MediaQuery.textScalerOf(context).scale(1)`) lets cards
-/// grow with the user's font size instead of clipping or capping the scale.
+/// Text/price/button area. The price row holds a labelled button on wide cards
+/// and a compact icon button on phones. [textScale] (the OS text scale, 1 =
+/// default) lets cards grow so large text is never clipped.
 double cardBodyFor(double width, [double textScale = 1]) {
-  final base = width >= kCardWideAt ? 168.0 : 206.0;
-  // ~70% of the body is text; the rest (button, paddings) stays fixed.
-  return base * (1 + (textScale - 1).clamp(0.0, 1.0) * 0.7);
+  final base = width >= kCardWideAt ? 150.0 : 160.0;
+  final extra = textScale > 1 ? (textScale - 1) * 0.9 : 0.0;
+  return base * (1 + extra);
 }
 
 double cardHeightFor(double width, [double textScale = 1]) =>
     cardImageHeight(width) + cardBodyFor(width, textScale);
+
+/// Current OS text scale as a plain multiplier (1.0 = default).
+double textScaleOf(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) / 16;
 
 void openProduct(BuildContext context, Product product, String heroPrefix) {
   Navigator.of(context).push(PageRouteBuilder<void>(
@@ -60,40 +63,73 @@ class ProductCard extends StatelessWidget {
 
     void add() {
       s.add(product, 0);
-      toast(context, 'Added to cart');
+      toast(
+        context,
+        'Added to cart',
+        actionLabel: 'View cart',
+        onAction: () => s.tab.value = 3,
+      );
     }
 
-    Widget cartButton({required bool expand}) => Pressable(
+    Widget cartButton({required bool expand, required bool compact}) {
+      final label = soldOut ? 'Sold out' : 'Add to cart';
+      if (compact) {
+        return Pressable(
           onTap: soldOut ? null : add,
+          semanticLabel: soldOut ? '${product.title} is sold out' : 'Add ${product.title} to cart',
+          minSize: 48,
+          focusRadius: 12,
           child: Opacity(
             opacity: soldOut ? 0.45 : 1,
             child: Container(
-              height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                gradient: kBrandGradient,
+                color: p.accent2,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
-                mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.shopping_cart_outlined, size: 17, color: Colors.white),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      soldOut ? 'Sold out' : 'Add to Cart',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.buttonSmall.copyWith(color: Colors.white),
-                    ),
-                  ),
-                ],
+              child: Icon(
+                soldOut ? Icons.block_rounded : Icons.add_shopping_cart_rounded,
+                size: 20,
+                color: p.onAccent,
               ),
             ),
           ),
         );
+      }
+      return Pressable(
+        onTap: soldOut ? null : add,
+        semanticLabel: soldOut ? '${product.title} is sold out' : 'Add ${product.title} to cart',
+        child: Opacity(
+          opacity: soldOut ? 0.45 : 1,
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: p.accent2,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.shopping_cart_outlined, size: 17, color: p.onAccent),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.buttonSmall.copyWith(color: p.onAccent),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     Widget priceBlock() => FittedBox(
           fit: BoxFit.scaleDown,
@@ -119,6 +155,9 @@ class ProductCard extends StatelessWidget {
 
     return Pressable(
       scale: 0.985,
+      semanticLabel: '${product.title}, ${baht(product.price)}'
+          '${soldOut ? ', sold out' : ''}. Open details',
+      focusRadius: 20,
       onTap: () => openProduct(context, product, heroPrefix),
       child: Container(
         decoration: BoxDecoration(
@@ -150,7 +189,7 @@ class ProductCard extends StatelessWidget {
                     bestSeller: product.featured,
                   ),
                 ),
-                Positioned(right: 6, top: 6, child: FavoriteButton(productId: product.id)),
+                Positioned(right: 2, top: 2, child: FavoriteButton(productId: product.id)),
               ]),
               Expanded(
                 child: Padding(
@@ -167,22 +206,25 @@ class ProductCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         specs,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppText.caption.copyWith(color: p.muted),
                       ),
-                      const Spacer(),
-                      if (wide)
-                        Row(children: [
-                          Expanded(child: priceBlock()),
-                          const SizedBox(width: 8),
-                          cartButton(expand: false),
-                        ])
-                      else ...[
-                        priceBlock(),
-                        const SizedBox(height: 10),
-                        cartButton(expand: true),
+                      if (product.stock > 0 && product.stock <= 5) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Only ${product.stock} left',
+                          maxLines: 1,
+                          style: AppText.caption.copyWith(
+                              color: p.warningText, fontWeight: FontWeight.w700),
+                        ),
                       ],
+                      const Spacer(),
+                      Row(children: [
+                        Expanded(child: priceBlock()),
+                        const SizedBox(width: 8),
+                        cartButton(expand: false, compact: !wide),
+                      ]),
                     ],
                   ),
                 ),
@@ -209,12 +251,13 @@ class FavoriteButton extends StatelessWidget {
       valueListenable: s.favorites,
       builder: (_, favs, __) {
         final on = favs.contains(productId);
-        final btn = Pressable(
+        final reduce = MediaQuery.disableAnimationsOf(context);
+        return Pressable(
           onTap: () => s.toggleFavorite(productId),
           semanticLabel: on ? 'Remove from wishlist' : 'Add to wishlist',
           toggled: on,
-          minTapSize: 48,
-          focusRadius: size / 2,
+          minSize: 48, // visual stays [size]; hit area is 48dp
+          focusRadius: size,
           child: Container(
             width: size,
             height: size,
@@ -225,20 +268,23 @@ class FavoriteButton extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: p.border),
                   )
-                : null,
+                : BoxDecoration(
+                    // Subtle disc keeps the heart visible over any photo.
+                    color: p.surface.withValues(alpha: 0.7),
+                    shape: BoxShape.circle,
+                  ),
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 250),
               transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
               child: Icon(
                 on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 key: ValueKey(on),
                 size: size * 0.55,
-                color: on ? const Color(0xFFFB7185) : Colors.white70,
+                color: on ? const Color(0xFFE11D48) : p.text,
               ),
             ),
           ),
         );
-        return btn;
       },
     );
   }

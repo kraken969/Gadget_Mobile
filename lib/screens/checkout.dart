@@ -1,16 +1,24 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../typography.dart';
 import '../widgets/common.dart';
 import '../widgets/layout.dart';
 import '../widgets/product_art.dart';
 import 'addresses.dart';
 import 'orders.dart';
 
+/// Demo notice is hidden in release builds.
+const bool kDemoCheckout = !kReleaseMode;
+
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key});
+  const CheckoutScreen({super.key, this.buyNow});
+
+  /// When set, only this line is purchased and the cart is left untouched.
+  final CartLine? buyNow;
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -33,7 +41,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.didChangeDependencies();
     if (!_init) {
       _init = true;
-      _address = AppScope.of(context).defaultAddress;
+      final s = AppScope.of(context);
+      _address = s.defaultAddress;
+      _method = s.lastPaymentMethod;
     }
   }
 
@@ -66,7 +76,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       address: _address!,
       payment: _methods[_method].$2,
       express: _express,
+      lines: widget.buyNow == null ? null : [widget.buyNow!],
     );
+    s.lastPaymentMethod = _method;
     Navigator.of(context).pushReplacement(
         constrainedRoute<void>(OrderSuccessScreen(order: order), maxWidth: 560));
   }
@@ -82,9 +94,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         child: ListenableBuilder(
           listenable: Listenable.merge([s.cart, s.coupon]),
           builder: (context, _) {
-            final lines = s.cart.value;
-            final sub = s.subtotal;
-            final disc = s.discount;
+            final lines = widget.buyNow != null ? [widget.buyNow!] : s.cart.value;
+            final count = lines.fold<int>(0, (t, l) => t + l.qty);
+            final sub = lines.fold<int>(0, (t, l) => t + l.total);
+            final disc = s.discountFor(sub);
             final ship = _express ? 150 : 0;
             final total = sub - disc + ship;
             final canPay = _address != null && lines.isNotEmpty;
@@ -129,7 +142,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ]),
               ),
               _Section(
-                title: 'Items (${s.cartCount})',
+                title: 'Items ($count)',
                 child: SurfaceCard(
                   child: Column(children: [
                     for (var i = 0; i < lines.length; i++) ...[
@@ -176,7 +189,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Row(children: [
                   RoundIconButton(
-                      icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
+                      icon: Icons.arrow_back_rounded,
+                      semanticLabel: 'Back',
+                      onTap: () => Navigator.of(context).pop()),
                   const SizedBox(width: 12),
                   const Text('Checkout',
                       style: TextStyle(
@@ -222,7 +237,40 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         color: p.surface,
                         border: Border(top: BorderSide(color: p.border)),
                       ),
-                      child: payButton(),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        // Pinned recap so people needn't scroll up to confirm.
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(children: [
+                            for (final l in lines.take(3))
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: SizedBox(
+                                      width: 32,
+                                      height: 32,
+                                      child: ProductArt(product: l.product, decodeWidth: 100)),
+                                ),
+                              ),
+                            if (lines.length > 3)
+                              Text('+${lines.length - 3}',
+                                  style: AppText.caption.copyWith(color: p.muted)),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                '$count ${count == 1 ? 'item' : 'items'}'
+                                '${disc > 0 ? ' · saving ${baht(disc)}' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.caption.copyWith(color: p.muted),
+                              ),
+                            ),
+                            Text('Total ${baht(total)}', style: AppText.bodyStrong),
+                          ]),
+                        ),
+                        payButton(),
+                      ]),
                     ),
                   ]);
                 }),
@@ -338,7 +386,7 @@ class _OptionTile extends StatelessWidget {
               padding: const EdgeInsets.only(right: 10),
               child: Text(trailing!,
                   style: TextStyle(
-                      fontWeight: FontWeight.w800, color: trailing == 'Free' ? kGreen : p.text)),
+                      fontWeight: FontWeight.w800, color: trailing == 'Free' ? p.successText : p.text)),
             ),
           Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined,
               color: selected ? p.accent : p.muted),
@@ -394,9 +442,13 @@ class OrderSuccessScreen extends StatelessWidget {
                   _Row('Payment', order.payment),
                 ]),
               ),
-              const SizedBox(height: 8),
-              Text('Demo checkout — no payment was taken.',
-                  style: TextStyle(color: p.muted, fontSize: 12)),
+              // Shown only in debug/profile builds; set kDemoCheckout=false to hide
+              // it everywhere once a real payment provider is wired in.
+              if (kDemoCheckout) ...[
+                const SizedBox(height: 8),
+                Text('Demo checkout — no payment was taken.',
+                    style: AppText.caption.copyWith(color: p.muted)),
+              ],
               const SizedBox(height: 22),
               PrimaryButton(
                 label: 'Track order',

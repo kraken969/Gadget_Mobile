@@ -111,6 +111,30 @@ class Address {
       );
 
   String get oneLine => '$line, $district, $province $postcode';
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'label': label,
+        'name': name,
+        'phone': phone,
+        'line': line,
+        'district': district,
+        'province': province,
+        'postcode': postcode,
+        'isDefault': isDefault,
+      };
+
+  factory Address.fromJson(Map<String, dynamic> j) => Address(
+        id: j['id'] as String,
+        label: j['label'] as String,
+        name: j['name'] as String,
+        phone: j['phone'] as String,
+        line: j['line'] as String,
+        district: j['district'] as String,
+        province: j['province'] as String,
+        postcode: j['postcode'] as String,
+        isDefault: j['isDefault'] as bool? ?? false,
+      );
 }
 
 enum OrderStatus { processing, shipped, delivered, cancelled }
@@ -121,6 +145,9 @@ class OrderItem {
   final String variantLabel;
   final int unit, qty;
   int get total => unit * qty;
+
+  Map<String, Object?> toJson() =>
+      {'product': product.id, 'variant': variantLabel, 'unit': unit, 'qty': qty};
 }
 
 class Order {
@@ -149,6 +176,38 @@ class Order {
   int get itemCount => items.fold(0, (s, i) => s + i.qty);
   bool get isActive => status == OrderStatus.processing || status == OrderStatus.shipped;
   DateTime get eta => createdAt.add(Duration(days: express ? 1 : 3));
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'createdAt': createdAt.toIso8601String(),
+        'items': [for (final i in items) i.toJson()],
+        'subtotal': subtotal,
+        'discount': discount,
+        'shipping': shipping,
+        'status': status.name,
+        'address': address.toJson(),
+        'payment': payment,
+        'express': express,
+      };
+
+  /// [lookup] resolves a product id (so stored orders follow catalog changes).
+  factory Order.fromJson(Map<String, dynamic> j, Product Function(String id) lookup) => Order(
+        id: j['id'] as String,
+        createdAt: DateTime.parse(j['createdAt'] as String),
+        items: [
+          for (final i in (j['items'] as List).cast<Map<String, dynamic>>())
+            OrderItem(lookup(i['product'] as String), i['variant'] as String, i['unit'] as int,
+                i['qty'] as int),
+        ],
+        subtotal: j['subtotal'] as int,
+        discount: j['discount'] as int,
+        shipping: j['shipping'] as int,
+        status: OrderStatus.values.firstWhere((x) => x.name == j['status'],
+            orElse: () => OrderStatus.processing),
+        address: Address.fromJson(j['address'] as Map<String, dynamic>),
+        payment: j['payment'] as String,
+        express: j['express'] as bool,
+      );
 
   Order withStatus(OrderStatus s) => Order(
         id: id,

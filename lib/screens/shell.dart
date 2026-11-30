@@ -84,12 +84,15 @@ Widget _navIcon(AppState s, int i, bool on, Palette p) {
     valueListenable: s.cart,
     builder: (_, __, ___) {
       final n = s.cartCount;
-      return Badge(
-        isLabelVisible: n > 0,
-        label: Text('$n'),
-        backgroundColor: p.accent,
-        textColor: p.onAccent,
-        child: icon,
+      return CountBump(
+        count: n,
+        child: Badge(
+          isLabelVisible: n > 0,
+          label: Text('$n'),
+          backgroundColor: p.accent2,
+          textColor: p.onAccent,
+          child: icon,
+        ),
       );
     },
   );
@@ -125,7 +128,7 @@ class _Rail extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Row(children: [
-                const _Logo(size: 42),
+                const AppLogo(size: 42),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text('Gadget Mobile',
@@ -137,7 +140,15 @@ class _Rail extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 28),
-            for (var i = 0; i < _items.length; i++)
+            for (var i = 0; i < _items.length; i++) ...[
+              if (i == 4)
+                _SideItem(
+                  selected: false,
+                  icon: Icons.favorite_border_rounded,
+                  label: 'Wishlist',
+                  onTap: () => Navigator.of(context)
+                      .push(constrainedRoute(const FavoritesScreen())),
+                ),
               _SideItem(
                 selected: index == i,
                 icon: index == i ? _items[i].$2 : _items[i].$1,
@@ -148,6 +159,7 @@ class _Rail extends StatelessWidget {
                   onTap(i);
                 },
               ),
+            ],
             const Spacer(),
             const _ThemeSwitch(),
             const SizedBox(height: 12),
@@ -159,8 +171,8 @@ class _Rail extends StatelessWidget {
   }
 }
 
-class _Logo extends StatelessWidget {
-  const _Logo({required this.size});
+class AppLogo extends StatelessWidget {
+  const AppLogo({super.key, required this.size});
   final double size;
 
   @override
@@ -271,7 +283,7 @@ class _ThemeSwitch extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(Icons.wb_sunny_outlined, size: 20, color: dark ? p.muted : kOrange),
+              Icon(Icons.wb_sunny_outlined, size: 20, color: dark ? p.muted : p.warning),
               const SizedBox(width: 8),
               Icon(Icons.nightlight_round, size: 19, color: dark ? p.accent : p.muted),
             ]),
@@ -364,7 +376,11 @@ class _NavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final s = AppScope.of(context);
-    return Container(
+    // Dense chrome: nav labels stop scaling at 1.3x (the rest of the app doesn't).
+    final mq = MediaQuery.of(context);
+    return MediaQuery(
+      data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 1.3)),
+      child: Container(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.border)),
@@ -377,12 +393,14 @@ class _NavBar extends StatelessWidget {
             children: [
               for (var i = 0; i < _items.length; i++)
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onTap(i);
-                    },
+                  child: Pressable(
+                    scale: 1,
+                    toggled: index == i,
+                    semanticLabel: i == 3 && s.cartCount > 0
+                        ? '${_items[i].$3}, ${s.cartCount} items'
+                        : _items[i].$3,
+                    focusRadius: 16,
+                    onTap: () => onTap(i),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 250),
                       curve: Curves.easeOutCubic,
@@ -414,6 +432,6 @@ class _NavBar extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }

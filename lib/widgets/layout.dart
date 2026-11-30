@@ -59,14 +59,16 @@ class ProductGridSliver extends StatelessWidget {
         builder: (context, constraints) {
           const gap = 12.0;
           final w = constraints.crossAxisExtent;
-          final cols = math.max(2, (w / 280).floor());
+          final scale = textScaleOf(context);
+          // Big text needs wider cards: drop a column instead of clipping.
+          final cols = math.max(scale > 1.4 ? 1 : 2, (w / (scale > 1.2 ? 420 : 360)).floor());
           final itemW = (w - gap * (cols - 1)) / cols;
           return SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: cols,
               mainAxisSpacing: gap,
               crossAxisSpacing: gap,
-              mainAxisExtent: cardHeightFor(itemW, MediaQuery.textScalerOf(context).scale(1)),
+              mainAxisExtent: cardHeightFor(itemW, scale),
             ),
             delegate: SliverChildBuilderDelegate(
               (_, i) {

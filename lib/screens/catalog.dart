@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../typography.dart';
 import '../widgets/common.dart';
 import '../widgets/layout.dart';
 
@@ -22,6 +26,19 @@ const _conditions = ['Any condition', 'Brand new', '2nd Hand'];
 /// The Condition filter only appears when the catalogue has 2nd-hand items.
 final bool _hasSecondHand = kProducts.any((p) => p.secondHand);
 
+/// Price slider range, rounded outwards to ฿1,000 so every product is inside it.
+final int _priceLo = (kProducts.map((e) => e.price).reduce(math.min) ~/ 1000) * 1000;
+final int _priceHi = ((kProducts.map((e) => e.price).reduce(math.max) + 999) ~/ 1000) * 1000;
+
+/// Quick budget presets: label, min, max (null = open ended).
+const _pricePresets = <(String, int?, int?)>[
+  ('Under ฿15k', null, 15000),
+  ('฿15k – 30k', 15000, 30000),
+  ('฿30k +', 30000, null),
+];
+
+String _k(int v) => v >= 1000 ? '฿${(v / 1000).toStringAsFixed(v % 1000 == 0 ? 0 : 1)}k' : '฿$v';
+
 /// Filter state shared by the page, the sidebar and the bottom sheet.
 class _Filters extends ChangeNotifier {
   _Filters(this.category, this.brand);
@@ -29,6 +46,15 @@ class _Filters extends ChangeNotifier {
   String? brand;
   int cond = 0; // 0 any, 1 new, 2 second hand
   _Sort sort = _Sort.featured;
+  int? priceMin, priceMax; // null = unbounded
+
+  bool get hasPrice => priceMin != null || priceMax != null;
+
+  void setPrice(int? min, int? max) {
+    priceMin = (min == null || min <= _priceLo) ? null : min;
+    priceMax = (max == null || max >= _priceHi) ? null : max;
+    notifyListeners();
+  }
 
   void setCategory(Category? c) {
     category = c;
@@ -55,6 +81,7 @@ class _Filters extends ChangeNotifier {
     this.category = category;
     brand = null;
     cond = 0;
+    priceMin = priceMax = null;
     notifyListeners();
   }
 }
@@ -80,24 +107,48 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final _search = TextEditingController();
+  final _query = ValueNotifier<String>(''); // debounced copy of the search text
+  Timer? _debounce;
   late final _Filters _f = _Filters(widget.category, widget.initialBrand);
 
   bool get _showCategory => widget.category == null;
 
   @override
+  void initState() {
+    super.initState();
+    _search.addListener(_onSearchChanged);
+  }
+
+  /// Re-filters ~200ms after the last keystroke instead of on every one;
+  /// clearing the box applies immediately.
+  void _onSearchChanged() {
+    _debounce?.cancel();
+    final text = _search.text.trim().toLowerCase();
+    if (text.isEmpty) {
+      _query.value = '';
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 200), () => _query.value = text);
+  }
+
+  @override
   void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
     _search.dispose();
     _f.dispose();
     super.dispose();
   }
 
   List<Product> _items() {
-    final q = _search.text.trim().toLowerCase();
+    final q = _query.value;
     final list = kProducts.where((e) {
       if (_f.category != null && e.category != _f.category) return false;
       if (_f.brand != null && e.brand != _f.brand) return false;
       if (_f.cond == 1 && e.secondHand) return false;
       if (_f.cond == 2 && !e.secondHand) return false;
+      if (_f.priceMin != null && e.price < _f.priceMin!) return false;
+      if (_f.priceMax != null && e.price > _f.priceMax!) return false;
       if (q.isNotEmpty &&
           !'${e.brand} ${e.name} ${e.chips.join(' ')}'.toLowerCase().contains(q)) {
         return false;
@@ -127,6 +178,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         filters: _f,
         showCategory: _showCategory,
         count: () => _items().length,
+        noun: () => _f.category?.plural.toLowerCase() ?? 'result',
         defaultCategory: widget.category,
       ),
     );
@@ -140,7 +192,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
-          listenable: Listenable.merge([_f, _search]),
+          listenable: Listenable.merge([_f, _query]),
           builder: (context, _) {
             final items = _items();
             return LayoutBuilder(builder: (context, c) {
@@ -178,7 +230,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
             child: Row(children: [
               if (widget.showBack) ...[
                 RoundIconButton(
-                    icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
+                    icon: Icons.arrow_back_rounded,
+                    semanticLabel: 'Back',
+                    onTap: () => Navigator.of(context).pop()),
                 const SizedBox(width: 12),
               ],
               Expanded(
@@ -186,8 +240,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   Text(title,
                       style: const TextStyle(
                           fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
-                  Text('${items.length} product${items.length == 1 ? '' : 's'}',
-                      style: TextStyle(color: p.muted, fontSize: 13)),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _query.value.isEmpty
+                          ? '${items.length} product${items.length == 1 ? '' : 's'}'
+                          : '${items.length} result${items.length == 1 ? '' : 's'} for “${_search.text.trim()}”',
+                      style: AppText.caption.copyWith(color: p.muted, fontSize: 14),
+                    ),
+                  ),
                 ]),
               ),
             ]),
@@ -205,12 +266,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 hintText: 'Search ${widget.category?.plural.toLowerCase() ?? 'laptops, phones, brands'}…',
                 hintStyle: TextStyle(color: p.muted),
                 prefixIcon: Icon(Icons.search_rounded, color: p.muted),
-                suffixIcon: _search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: Icon(Icons.close_rounded, color: p.muted),
-                        onPressed: _search.clear,
-                      ),
+                suffixIcon: ListenableBuilder(
+                  listenable: _search,
+                  builder: (_, __) => _search.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          icon: Icon(Icons.close_rounded, color: p.muted),
+                          onPressed: _search.clear,
+                        ),
+                ),
                 filled: true,
                 fillColor: p.surface,
                 contentPadding: const EdgeInsets.symmetric(vertical: 16),
@@ -279,6 +344,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     _ActiveChip(label: _conditions[_f.cond], onRemove: () => _f.setCond(0)),
                   if (_f.brand != null)
                     _ActiveChip(label: _f.brand!, onRemove: () => _f.setBrand(null)),
+                  if (_f.hasPrice)
+                    _ActiveChip(
+                      label: '${_f.priceMin == null ? 'Up' : _k(_f.priceMin!)}'
+                          '${_f.priceMin == null ? ' to ' : ' – '}'
+                          '${_f.priceMax == null ? 'any' : _k(_f.priceMax!)}',
+                      onRemove: () => _f.setPrice(null, null),
+                    ),
                   Pressable(
                     onTap: () => _f.reset(widget.category),
                     child: Padding(
@@ -304,6 +376,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 label: 'Reset filters',
                 onTap: () {
                   _search.clear();
+                  _query.value = '';
                   _f.reset(widget.category);
                 },
               ),
@@ -320,7 +393,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   int get _activeCount =>
-      (_showCategory && _f.category != null ? 1 : 0) + (_f.brand != null ? 1 : 0) + (_f.cond != 0 ? 1 : 0);
+      (_showCategory && _f.category != null ? 1 : 0) + (_f.brand != null ? 1 : 0) + (_f.cond != 0 ? 1 : 0) + (_f.hasPrice ? 1 : 0);
 }
 
 // ───────────────────────── Filter UI ─────────────────────────
@@ -344,6 +417,10 @@ class FilterPill extends StatelessWidget {
     final p = context.pal;
     return Pressable(
       onTap: onTap,
+      semanticLabel: label,
+      toggled: selected,
+      minSize: 48,
+      focusRadius: 12,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -358,10 +435,10 @@ class FilterPill extends StatelessWidget {
             const SizedBox(width: 5),
           ],
           Text(label,
-              style: TextStyle(
-                fontSize: 13,
+              style: AppText.label.copyWith(
+                fontSize: 14,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? p.accent2 : p.muted,
+                color: selected ? p.accent : p.muted,
               )),
         ]),
       ),
@@ -480,6 +557,7 @@ class _FilterGroups extends StatelessWidget {
           for (var i = 0; i < _conditions.length; i++)
             FilterPill(label: _conditions[i], selected: f.cond == i, onTap: () => f.setCond(i)),
         ]),
+      _PriceGroup(filters: f),
       group('Brand', [
         FilterPill(label: 'All brands', selected: f.brand == null, onTap: () => f.setBrand(null)),
         for (final b in brands)
@@ -491,6 +569,64 @@ class _FilterGroups extends StatelessWidget {
             FilterPill(label: s.label, selected: f.sort == s, onTap: () => f.setSort(s)),
         ]),
     ]);
+  }
+}
+
+/// Budget filter: quick presets plus a range slider.
+class _PriceGroup extends StatelessWidget {
+  const _PriceGroup({required this.filters});
+  final _Filters filters;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final f = filters;
+    final lo = (f.priceMin ?? _priceLo).clamp(_priceLo, _priceHi);
+    final hi = (f.priceMax ?? _priceHi).clamp(_priceLo, _priceHi);
+    bool isPreset((String, int?, int?) x) => f.priceMin == x.$2 && f.priceMax == x.$3;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('PRICE',
+                style: AppText.label.copyWith(
+                    color: p.muted, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+          ),
+          Text(
+            f.hasPrice ? '${baht(lo)} – ${baht(hi)}' : 'Any price',
+            style: AppText.caption.copyWith(color: p.text, fontWeight: FontWeight.w700),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final x in _pricePresets)
+            FilterPill(
+              label: x.$1,
+              selected: isPreset(x),
+              onTap: () => isPreset(x) ? f.setPrice(null, null) : f.setPrice(x.$2, x.$3),
+            ),
+        ]),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            activeTrackColor: p.accent,
+            inactiveTrackColor: p.border,
+            thumbColor: p.accent,
+            overlayColor: p.accent.withValues(alpha: 0.15),
+            rangeThumbShape: const RoundRangeSliderThumbShape(enabledThumbRadius: 11),
+          ),
+          child: RangeSlider(
+            min: _priceLo.toDouble(),
+            max: _priceHi.toDouble(),
+            divisions: math.max(1, (_priceHi - _priceLo) ~/ 1000),
+            values: RangeValues(lo.toDouble(), hi.toDouble()),
+            labels: RangeLabels(baht(lo), baht(hi)),
+            semanticFormatterCallback: (v) => baht(v.round()),
+            onChanged: (v) => f.setPrice(v.start.round(), v.end.round()),
+          ),
+        ),
+      ]),
+    );
   }
 }
 
@@ -533,16 +669,25 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
+/// 'Show 12 laptops' / 'Show 1 phone' / 'Show 5 results'.
+String _applyLabel(int n, String noun) {
+  if (noun == 'result') return 'Show $n result${n == 1 ? '' : 's'}';
+  final word = n == 1 && noun.endsWith('s') ? noun.substring(0, noun.length - 1) : noun;
+  return 'Show $n $word';
+}
+
 class _FilterSheet extends StatelessWidget {
   const _FilterSheet({
     required this.filters,
     required this.showCategory,
     required this.count,
+    required this.noun,
     required this.defaultCategory,
   });
   final _Filters filters;
   final bool showCategory;
   final int Function() count;
+  final String Function() noun;
   final Category? defaultCategory;
 
   @override
@@ -591,7 +736,7 @@ class _FilterSheet extends StatelessWidget {
                   20, 12, 20, 12 + MediaQuery.paddingOf(context).bottom),
               decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
               child: PrimaryButton(
-                label: 'Show ${count()} result${count() == 1 ? '' : 's'}',
+                label: _applyLabel(count(), noun()),
                 height: 52,
                 onTap: () => Navigator.of(context).pop(),
               ),
@@ -637,7 +782,7 @@ class ChipRow extends StatelessWidget {
         );
       }
       return SizedBox(
-        height: 46,
+        height: 58,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
