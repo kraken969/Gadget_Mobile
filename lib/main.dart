@@ -3,7 +3,6 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import 'data.dart';
-import 'data.dart';
 import 'screens/shell.dart';
 import 'state.dart';
 import 'theme.dart';
@@ -14,7 +13,6 @@ Future<void> main() async {
   // Never throws: if Firebase isn't configured the app simply runs without sign-in.
   await state.auth.init();
   // Picks up photos from assets/images/ (named after product ids). Never throws.
-  await loadProductImages();
   await loadProductImages();
   runApp(JmApp(state: state));
 }
