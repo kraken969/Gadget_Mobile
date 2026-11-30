@@ -66,7 +66,7 @@ class ProductGridSliver extends StatelessWidget {
               crossAxisCount: cols,
               mainAxisSpacing: gap,
               crossAxisSpacing: gap,
-              mainAxisExtent: cardHeightFor(itemW),
+              mainAxisExtent: cardHeightFor(itemW, MediaQuery.textScalerOf(context).scale(1)),
             ),
             delegate: SliverChildBuilderDelegate(
               (_, i) {

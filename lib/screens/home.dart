@@ -372,6 +372,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
     _timer = Timer.periodic(const Duration(seconds: 6), (_) {
       // Skip autoplay work when this tab isn't visible.
       if (!_tickerOn || !_controller.hasClients) return;
+      if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
       final next = (_page.value + 1) % _banners.length;
       _controller.animateToPage(next,
           duration: const Duration(milliseconds: 600), curve: Curves.easeInOutCubic);
@@ -954,7 +955,7 @@ class _HRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: cardHeightFor(200),
+      height: cardHeightFor(200, MediaQuery.textScalerOf(context).scale(1)),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -294,7 +294,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: cardHeightFor(w),
+          height: cardHeightFor(w, MediaQuery.textScalerOf(context).scale(1)),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: pad),

@@ -48,6 +48,13 @@ const Color kOrange = Color(0xFFF97316);
 const Color kGreen = Color(0xFF22C55E);
 const Color kRed = Color(0xFFEF4444);
 
+/// Badge fills that pass WCAG AA (>= 4.5:1) with white 12px text.
+const Color kBadgeGreen = Color(0xFF15803D);
+const Color kBadgeOrange = Color(0xFFC2410C);
+const Color kBadgeRed = Color(0xFFB91C1C);
+const Color kBadgeViolet = Color(0xFF6D28D9);
+const Color kOnBadge = Color(0xFFFFFFFF);
+
 /// Brand gradient used for primary buttons, selected nav items and banners.
 const LinearGradient kBrandGradient = LinearGradient(
   begin: Alignment.centerLeft,

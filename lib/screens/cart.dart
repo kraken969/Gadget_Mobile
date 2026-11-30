@@ -233,8 +233,10 @@ class _Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    Widget btn(IconData i, VoidCallback? t) => Pressable(
+    Widget btn(IconData i, VoidCallback? t, String label) => Pressable(
           onTap: t,
+          semanticLabel: label,
+          minTapSize: 48,
           child: Opacity(
             opacity: t == null ? 0.35 : 1,
             child: Container(
@@ -250,13 +252,16 @@ class _Stepper extends StatelessWidget {
           ),
         );
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      btn(Icons.remove_rounded, onMinus),
-      SizedBox(
+      btn(Icons.remove_rounded, onMinus, 'Decrease quantity'),
+      Semantics(
+        label: 'Quantity $qty',
+        excludeSemantics: true,
+        child: SizedBox(
         width: 30,
         child: Text('$qty',
             textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      btn(Icons.add_rounded, onPlus),
+      )),
+      btn(Icons.add_rounded, onPlus, 'Increase quantity'),
     ]);
   }
 }

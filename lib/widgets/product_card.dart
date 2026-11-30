@@ -16,8 +16,17 @@ const double kCardWideAt = 260;
 double cardImageHeight(double width) => (width * 0.6).clamp(140.0, 200.0);
 
 /// Text/price/button area. Cards >= 260px wide put price and button on one row.
-double cardBodyFor(double width) => width >= kCardWideAt ? 168 : 206;
-double cardHeightFor(double width) => cardImageHeight(width) + cardBodyFor(width);
+///
+/// [textScale] (from `MediaQuery.textScalerOf(context).scale(1)`) lets cards
+/// grow with the user's font size instead of clipping or capping the scale.
+double cardBodyFor(double width, [double textScale = 1]) {
+  final base = width >= kCardWideAt ? 168.0 : 206.0;
+  // ~70% of the body is text; the rest (button, paddings) stays fixed.
+  return base * (1 + (textScale - 1).clamp(0.0, 1.0) * 0.7);
+}
+
+double cardHeightFor(double width, [double textScale = 1]) =>
+    cardImageHeight(width) + cardBodyFor(width, textScale);
 
 void openProduct(BuildContext context, Product product, String heroPrefix) {
   Navigator.of(context).push(PageRouteBuilder<void>(
@@ -202,6 +211,10 @@ class FavoriteButton extends StatelessWidget {
         final on = favs.contains(productId);
         final btn = Pressable(
           onTap: () => s.toggleFavorite(productId),
+          semanticLabel: on ? 'Remove from wishlist' : 'Add to wishlist',
+          toggled: on,
+          minTapSize: 48,
+          focusRadius: size / 2,
           child: Container(
             width: size,
             height: size,

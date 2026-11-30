@@ -3,7 +3,6 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import 'data.dart';
-import 'data.dart';
 import 'screens/shell.dart';
 import 'state.dart';
 import 'theme.dart';
@@ -14,7 +13,6 @@ Future<void> main() async {
   // Never throws: if Firebase isn't configured the app simply runs without sign-in.
   await state.auth.init();
   // Picks up photos from assets/images/ (named after product ids). Never throws.
-  await loadProductImages();
   await loadProductImages();
   runApp(JmApp(state: state));
 }
@@ -33,10 +31,11 @@ class JmApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           title: 'Gadget Mobile',
           builder: (context, child) {
-            // Cap OS text scaling so fixed-height cards never overflow.
+            // Honour the user's font size (up to 2x). Product cards grow with
+            // it via cardHeightFor(..., textScale).
             final mq = MediaQuery.of(context);
             return MediaQuery(
-              data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 1.15)),
+              data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 2.0)),
               child: child!,
             );
           },

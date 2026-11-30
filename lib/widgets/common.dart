@@ -11,11 +11,34 @@ String baht(int v) {
 }
 
 /// Tap target with a springy press-scale and haptic tick.
+///
+/// Exposes a button role to screen readers, is reachable with Tab and
+/// activates with Enter/Space, and draws a focus ring. [minTapSize] grows the
+/// hit area to 48dp without changing the visual size of [child].
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, this.onTap, this.scale = 0.97});
+  const Pressable({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.scale = 0.97,
+    this.semanticLabel,
+    this.toggled,
+    this.minTapSize = 0,
+    this.focusRadius = 12,
+  });
   final Widget child;
   final VoidCallback? onTap;
   final double scale;
+
+  /// Read by TalkBack/VoiceOver. Leave null if [child] already has text.
+  final String? semanticLabel;
+
+  /// Non-null for toggle buttons (wishlist heart, theme switch).
+  final bool? toggled;
+
+  /// Minimum hit-area (dp). Use 48 for small icon-only controls.
+  final double minTapSize;
+  final double focusRadius;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -23,29 +46,78 @@ class Pressable extends StatefulWidget {
 
 class _PressableState extends State<Pressable> {
   bool _down = false;
+  bool _focused = false;
 
   void _set(bool v) {
     if (_down != v) setState(() => _down = v);
   }
 
+  void _activate() {
+    if (widget.onTap == null) return;
+    HapticFeedback.selectionClick();
+    widget.onTap!();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _set(true),
-      onTapUp: (_) => _set(false),
-      onTapCancel: () => _set(false),
-      onTap: widget.onTap == null
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              widget.onTap!();
-            },
-      child: AnimatedScale(
-        scale: _down ? widget.scale : 1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-        child: widget.child,
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final enabled = widget.onTap != null;
+
+    Widget visual = AnimatedScale(
+      scale: _down && !reduce ? widget.scale : 1,
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: widget.child,
+    );
+
+    if (_focused) {
+      visual = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(widget.focusRadius),
+          border: Border.all(color: context.pal.accent, width: 2),
+        ),
+        child: visual,
+      );
+    }
+
+    if (widget.minTapSize > 0) {
+      visual = ConstrainedBox(
+        constraints: BoxConstraints(
+            minWidth: widget.minTapSize, minHeight: widget.minTapSize),
+        child: Center(widthFactor: 1, heightFactor: 1, child: visual),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      toggled: widget.toggled,
+      label: widget.semanticLabel,
+      onTap: enabled ? _activate : null,
+      child: ExcludeSemantics(
+        excluding: widget.semanticLabel != null,
+        child: FocusableActionDetector(
+          enabled: enabled,
+          mouseCursor:
+              enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+              _activate();
+              return null;
+            }),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => _set(true),
+            onTapUp: (_) => _set(false),
+            onTapCancel: () => _set(false),
+            onTap: enabled ? _activate : null,
+            child: visual,
+          ),
+        ),
       ),
     );
   }
@@ -59,6 +131,7 @@ class FadeSlideIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     final ms = 380 + (index.clamp(0, 8)) * 50;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -108,19 +181,22 @@ class ConditionBadge extends StatelessWidget {
     IconData? icon;
     if (discount != null && discount! > 0) {
       label = '-$discount%';
-      color = kRed;
+      color = kBadgeRed;
     } else if (secondHand) {
       label = '2nd Hand';
-      color = kOrange;
+      color = kBadgeOrange;
     } else if (bestSeller) {
       label = 'Best Seller';
-      color = const Color(0xFF7C3AED);
+      color = kBadgeViolet;
       icon = Icons.local_fire_department_rounded;
     } else {
       label = 'New';
-      color = kGreen;
+      color = kBadgeGreen;
     }
-    return Container(
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -130,24 +206,47 @@ class ConditionBadge extends StatelessWidget {
         ],
         Text(label,
             style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                color: kOnBadge, fontWeight: FontWeight.w800, fontSize: 12)),
       ]),
-    );
+    ));
   }
 }
 
 class RoundIconButton extends StatelessWidget {
-  const RoundIconButton({super.key, required this.icon, required this.onTap, this.color, this.size = 40});
+  const RoundIconButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.color,
+    this.size = 40,
+    this.semanticLabel,
+  });
   final IconData icon;
   final VoidCallback onTap;
   final Color? color;
   final double size;
+
+  /// Required for good a11y; falls back to a name derived from [icon].
+  final String? semanticLabel;
+
+  static String? _fallback(IconData i) {
+    if (i == Icons.arrow_back_rounded) return 'Back';
+    if (i == Icons.ios_share_rounded) return 'Share';
+    if (i == Icons.close_rounded) return 'Close';
+    if (i == Icons.add_rounded) return 'Add';
+    if (i == Icons.edit_rounded) return 'Edit';
+    if (i == Icons.delete_outline_rounded) return 'Delete';
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     return Pressable(
       onTap: onTap,
+      semanticLabel: semanticLabel ?? _fallback(icon),
+      minTapSize: 48,
+      focusRadius: 24,
       child: Container(
         width: size,
         height: size,
