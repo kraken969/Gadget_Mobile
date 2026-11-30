@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../typography.dart';
 import '../widgets/common.dart';
 import '../widgets/layout.dart';
 import '../widgets/product_art.dart';
-import 'catalog.dart' show ChipRow;
+import '../widgets/pills.dart';
 
 extension OrderStatusX on OrderStatus {
   String get label => switch (this) {
@@ -16,11 +17,12 @@ extension OrderStatusX on OrderStatus {
         OrderStatus.cancelled => 'Cancelled',
       };
 
-  Color get color => switch (this) {
-        OrderStatus.processing => const Color(0xFFF97316),
-        OrderStatus.shipped => const Color(0xFF38BDF8),
-        OrderStatus.delivered => const Color(0xFF22C55E),
-        OrderStatus.cancelled => const Color(0xFFEF4444),
+  /// Readable status colour for text and icons in the current theme.
+  Color colorOf(Palette p) => switch (this) {
+        OrderStatus.processing => p.warningText,
+        OrderStatus.shipped => p.infoText,
+        OrderStatus.delivered => p.successText,
+        OrderStatus.cancelled => p.dangerText,
       };
 
   IconData get icon => switch (this) {
@@ -37,7 +39,7 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = status.color;
+    final c = status.colorOf(context.pal);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -90,13 +92,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(children: [
-              RoundIconButton(
-                  icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
-              const SizedBox(width: 12),
-              const Text('My orders',
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-            ]),
+            child: const PageTitleBar(title: 'My orders'),
           ),
           Expanded(
             child: ValueListenableBuilder<List<Order>>(
@@ -166,8 +162,12 @@ class _OrderCard extends StatelessWidget {
       OrderStatus.shipped => 0.67,
       _ => 1.0,
     };
+    final c = order.status.colorOf(p);
+    final overdue = order.overdueAt(DateTime.now());
     return Pressable(
       scale: 0.985,
+      semanticLabel: 'Order ${order.id}, ${order.status.label}, '
+          '${order.itemCount} item${order.itemCount == 1 ? '' : 's'}, total ${baht(order.total)}. Open details',
       onTap: () => openOrder(context, order.id),
       child: SurfaceCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -188,7 +188,7 @@ class _OrderCard extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 8),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(width: 58, height: 58, child: ProductArt(product: i.product, decodeWidth: 200)),
+                  child: SizedBox(width: 58, height: 58, child: OrderItemThumb(item: i)),
                 ),
               ),
             if (extra > 0)
@@ -218,12 +218,12 @@ class _OrderCard extends StatelessWidget {
                 value: progress,
                 minHeight: 6,
                 backgroundColor: p.surface2,
-                valueColor: AlwaysStoppedAnimation(order.status.color),
+                valueColor: AlwaysStoppedAnimation(c),
               ),
             ),
             const SizedBox(height: 8),
-            Text('Arriving by ${fmtDate(order.eta)}',
-                style: TextStyle(color: p.muted, fontSize: 12.5)),
+            Text(overdue ? 'Awaiting a delivery update' : 'Arriving by ${fmtDate(order.eta)}',
+                style: AppText.caption.copyWith(color: p.muted)),
           ],
         ]),
       ),
@@ -251,16 +251,10 @@ class OrderDetailScreen extends StatelessWidget {
             return Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Row(children: [
-                  RoundIconButton(
-                      icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(o == null ? 'Order' : 'Order ${o.id}',
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                  ),
-                  if (o != null) StatusPill(o.status),
-                ]),
+                child: PageTitleBar(
+                  title: o == null ? 'Order' : 'Order ${o.id}',
+                  trailing: o == null ? null : StatusPill(o.status),
+                ),
               ),
               Expanded(
                 child: o == null
@@ -271,6 +265,8 @@ class OrderDetailScreen extends StatelessWidget {
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                         children: [
+                          const _DemoNote(),
+                          const SizedBox(height: 14),
                           _TimelineCard(order: o),
                           const SizedBox(height: 14),
                           _ItemsCard(order: o),
@@ -301,7 +297,12 @@ class OrderDetailScreen extends StatelessWidget {
                             icon: Icons.replay_rounded,
                             height: 52,
                             onTap: () {
-                              s.reorder(o);
+                              final added = s.reorder(o);
+                              if (added == 0) {
+                                toast(context, 'These items are no longer available',
+                                    icon: Icons.info_outline_rounded);
+                                return;
+                              }
                               s.tab.value = 3;
                               Navigator.of(context).popUntil((r) => r.isFirst);
                             },
@@ -371,10 +372,10 @@ class _TimelineCard extends StatelessWidget {
     if (order.status == OrderStatus.cancelled) {
       return SurfaceCard(
         child: Row(children: [
-          const Icon(Icons.cancel_rounded, color: Color(0xFFEF4444), size: 30),
+          Icon(Icons.cancel_rounded, color: p.dangerText, size: 30),
           const SizedBox(width: 12),
           Expanded(
-            child: Text('This order was cancelled. Any payment will be refunded within 3–5 days.',
+            child: Text('This order was cancelled.',
                 style: TextStyle(color: p.muted, height: 1.4)),
           ),
         ]),
@@ -389,7 +390,14 @@ class _TimelineCard extends StatelessWidget {
       ('Order placed', fmtDate(order.createdAt)),
       ('Processing', 'We are preparing your device'),
       ('Shipped', 'On its way to you'),
-      ('Delivered', order.status == OrderStatus.delivered ? 'Delivered successfully' : 'Estimated ${fmtDate(order.eta)}'),
+      (
+        'Delivered',
+        order.status == OrderStatus.delivered
+            ? 'Delivered successfully'
+            : order.overdueAt(DateTime.now())
+                ? 'Was estimated for ${fmtDate(order.eta)}'
+                : 'Estimated ${fmtDate(order.eta)}'
+      ),
     ];
     return SurfaceCard(
       child: Column(children: [
@@ -401,7 +409,7 @@ class _TimelineCard extends StatelessWidget {
                 Container(
                   width: 2,
                   height: 36,
-                  color: i < current ? order.status.color : p.border,
+                  color: i < current ? order.status.colorOf(p) : p.border,
                 ),
             ]),
             const SizedBox(width: 14),
@@ -471,12 +479,12 @@ class _ItemsCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: SizedBox(
-                  width: 64, height: 64, child: ProductArt(product: order.items[i].product, decodeWidth: 200)),
+                  width: 64, height: 64, child: OrderItemThumb(item: order.items[i])),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(order.items[i].product.title,
+                Text(order.items[i].name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w800, height: 1.25)),
@@ -518,6 +526,52 @@ class _InfoCard extends StatelessWidget {
                 child: Text(l, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.35)),
               ),
           ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Product picture for an order line; a neutral tile when the product has
+/// since been removed from the catalogue.
+class OrderItemThumb extends StatelessWidget {
+  const OrderItemThumb({super.key, required this.item});
+  final OrderItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final product = item.product;
+    if (product != null) return ProductArt(product: product, decodeWidth: 256);
+    final p = context.pal;
+    return ColoredBox(
+      color: p.surface2,
+      child: Center(child: Icon(Icons.devices_other_rounded, color: p.muted)),
+    );
+  }
+}
+
+/// Explains, on every order page, what this demo store does and doesn't do.
+class _DemoNote extends StatelessWidget {
+  const _DemoNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.surface2,
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: p.border),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.info_outline_rounded, size: 18, color: p.muted),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'Demo store: no payment was taken and order status is not updated automatically.',
+            style: AppText.caption.copyWith(color: p.muted),
+          ),
         ),
       ]),
     );

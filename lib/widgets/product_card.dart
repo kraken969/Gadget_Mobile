@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../data.dart';
 import '../models.dart';
 import '../screens/detail.dart';
 import '../state.dart';
@@ -156,7 +155,10 @@ class ProductCard extends StatelessWidget {
     return Pressable(
       scale: 0.985,
       semanticLabel: '${product.title}, ${baht(product.price)}'
-          '${soldOut ? ', sold out' : ''}. Open details',
+          '${product.oldPrice != null ? ', was ${baht(product.oldPrice!)}' : ''}'
+          ', rated ${product.rating.toStringAsFixed(1)} of 5'
+          '${soldOut ? ', sold out' : product.stock <= 5 ? ', only ${product.stock} left' : ''}'
+          '. Open details',
       focusRadius: 20,
       onTap: () => openProduct(context, product, heroPrefix),
       child: Container(
@@ -210,15 +212,8 @@ class ProductCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppText.caption.copyWith(color: p.muted),
                       ),
-                      if (product.stock > 0 && product.stock <= 5) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Only ${product.stock} left',
-                          maxLines: 1,
-                          style: AppText.caption.copyWith(
-                              color: p.warningText, fontWeight: FontWeight.w700),
-                        ),
-                      ],
+                      const SizedBox(height: 4),
+                      _MetaLine(product: product),
                       const Spacer(),
                       Row(children: [
                         Expanded(child: priceBlock()),
@@ -280,7 +275,7 @@ class FavoriteButton extends StatelessWidget {
                 on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 key: ValueKey(on),
                 size: size * 0.55,
-                color: on ? const Color(0xFFE11D48) : p.text,
+                color: on ? p.heart : p.text,
               ),
             ),
           ),
@@ -290,5 +285,39 @@ class FavoriteButton extends StatelessWidget {
   }
 }
 
-/// Convenience for screens that need a product list from ids.
-List<Product> productsFor(Iterable<String> ids) => [for (final id in ids) productById(id)];
+/// "★ 4.7 (57) · Only 3 left" — rating plus a stock warning when it matters.
+/// One line, so every card in a grid keeps the same height.
+class _MetaLine extends StatelessWidget {
+  const _MetaLine({required this.product});
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final low = product.stock > 0 && product.stock <= 5;
+    final soldOut = product.stock == 0;
+    final base = AppText.caption.copyWith(color: p.muted);
+    return ExcludeSemantics(
+      child: Text.rich(
+        TextSpan(style: base, children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Icon(Icons.star_rounded, size: 15, color: p.rating),
+          ),
+          TextSpan(
+              text: ' ${product.rating.toStringAsFixed(1)}',
+              style: base.copyWith(color: p.text, fontWeight: kBold)),
+          TextSpan(text: ' (${product.reviews})'),
+          if (low || soldOut)
+            TextSpan(
+              text: soldOut ? ' · Sold out' : ' · Only ${product.stock} left',
+              style: base.copyWith(
+                  color: soldOut ? p.dangerText : p.warningText, fontWeight: kBold),
+            ),
+        ]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}

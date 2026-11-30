@@ -70,6 +70,6 @@ class DefaultFirebaseOptions {
     storageBucket: 'gadget-mobile.firebasestorage.app',
     androidClientId: '754074786690-knc30spc8dlk010b256ujrm86bki9kij.apps.googleusercontent.com',
     iosClientId: '754074786690-havm74u15c8a5niemmiqp8fh2ef3ituc.apps.googleusercontent.com',
-    iosBundleId: 'com.example.jm505Store',
+    iosBundleId: 'com.example.gadgetMobile',
   );
 }

@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:754074786690:android:fea49ef27fe9cd53040d9b",
         "android_client_info": {
-          "package_name": "com.example.jm505_store"
+          "package_name": "com.example.gadget_mobile"
         }
       },
       "oauth_client": [
@@ -17,7 +17,7 @@
           "client_id": "754074786690-knc30spc8dlk010b256ujrm86bki9kij.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.example.jm505_store",
+            "package_name": "com.example.gadget_mobile",
             "certificate_hash": "b437ed4fdff13d5eda4a140426a3efa561a12a01"
           }
         },
@@ -42,7 +42,7 @@
               "client_id": "754074786690-havm74u15c8a5niemmiqp8fh2ef3ituc.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.example.jm505Store"
+                "bundle_id": "com.example.gadgetMobile"
               }
             }
           ]

@@ -4,10 +4,11 @@ import '../auth.dart';
 import '../models.dart';
 import '../screens/catalog.dart';
 import '../screens/orders.dart';
-import '../screens/shell.dart' show AppLogo, UserAvatar;
+import '../screens/profile.dart' show FavoritesScreen;
 import '../state.dart';
 import '../theme.dart';
 import '../typography.dart';
+import 'brand.dart';
 import 'common.dart';
 import 'layout.dart';
 
@@ -19,6 +20,7 @@ void openSearch(BuildContext context) {
 
 class BarIcon extends StatelessWidget {
   const BarIcon({
+    super.key,
     required this.icon,
     required this.onTap,
     required this.semanticLabel,
@@ -62,7 +64,7 @@ class BarIcon extends StatelessWidget {
 }
 
 class HeaderSearch extends StatelessWidget {
-  const HeaderSearch({required this.onTap});
+  const HeaderSearch({super.key, required this.onTap});
   final VoidCallback onTap;
 
   @override
@@ -95,10 +97,11 @@ class HeaderSearch extends StatelessWidget {
   }
 }
 
-/// Bell + cart (+ avatar on wide screens, theme toggle on phones).
+/// Bell + cart (+ avatar on wide screens, wishlist on phones, where the
+/// side rail with its Wishlist entry isn't shown).
 class HeaderActions extends StatelessWidget {
-  const HeaderActions({super.key, this.avatar = false, this.theme = false});
-  final bool avatar, theme;
+  const HeaderActions({super.key, this.avatar = false, this.wishlist = false});
+  final bool avatar, wishlist;
 
   @override
   Widget build(BuildContext context) {
@@ -153,14 +156,15 @@ class HeaderActions extends StatelessWidget {
           ),
         ),
       ],
-      if (theme) ...[
+      if (wishlist) ...[
         const SizedBox(width: 6),
-        ValueListenableBuilder<ThemeMode>(
-          valueListenable: s.themeMode,
-          builder: (_, mode, __) => BarIcon(
-            semanticLabel: mode == ThemeMode.dark ? 'Switch to light mode' : 'Switch to dark mode',
-            icon: mode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            onTap: s.toggleTheme,
+        ValueListenableBuilder<Set<String>>(
+          valueListenable: s.favorites,
+          builder: (_, favs, __) => BarIcon(
+            icon: Icons.favorite_border_rounded,
+            semanticLabel: 'Wishlist',
+            count: favs.length,
+            onTap: () => Navigator.of(context).push(constrainedRoute(const FavoritesScreen())),
           ),
         ),
       ],

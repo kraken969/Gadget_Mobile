@@ -227,14 +227,7 @@ class FavoritesScreen extends StatelessWidget {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Row(children: [
-                    RoundIconButton(
-                        icon: Icons.arrow_back_rounded,
-                        onTap: () => Navigator.of(context).pop()),
-                    const SizedBox(width: 12),
-                    const Text('Wishlist',
-                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-                  ]),
+                  child: const PageTitleBar(title: 'Wishlist'),
                 ),
               ),
               if (items.isEmpty)
@@ -304,7 +297,7 @@ class _AccountCard extends StatelessWidget {
                   Text(
                     signedIn
                         ? (user!.email ?? 'Signed in')
-                        : 'Sign in to sync your orders & wishlist',
+                        : 'Sign in to keep orders and addresses under your own account',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: p.text.withValues(alpha: 0.8), fontSize: 12.5, height: 1.3),
@@ -320,8 +313,9 @@ class _AccountCard extends StatelessWidget {
                 filled: false,
                 height: 46,
                 onTap: () async {
+                  // AppState switches to guest data as soon as auth reports
+                  // the sign-out, so this account's data is no longer shown.
                   await s.auth.signOut();
-                  s.guestCheckout = false;
                   if (context.mounted) {
                     toast(context, 'Signed out', icon: Icons.logout_rounded);
                   }

@@ -29,10 +29,17 @@ class Palette {
   /// getters give readable text colours on the surface.
   final Color success, warning, danger, rating, onBadge;
 
-  /// Readable green for *text* on this theme's surfaces.
-  Color get successText => this == Palette.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
-  Color get warningText => this == Palette.dark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
-  Color get dangerText => this == Palette.dark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+  bool get isDark => identical(this, Palette.dark);
+
+  /// Readable semantic colours for *text and icons* on this theme's surfaces
+  /// (all >= 4.5:1 against `surface`).
+  Color get successText => isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+  Color get warningText => isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
+  Color get dangerText => isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+  Color get infoText => isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1);
+
+  /// Wishlist heart.
+  Color get heart => isDark ? const Color(0xFFFB7185) : const Color(0xFFE11D48);
 
   static const dark = Palette(
     bg: Color(0xFF080618),
@@ -67,9 +74,24 @@ class Palette {
   );
 }
 
-const Color kOrange = Color(0xFFF97316);
-const Color kGreen = Color(0xFF22C55E);
-const Color kRed = Color(0xFFEF4444);
+/// Spacing scale (logical px). Use these instead of ad-hoc numbers.
+abstract final class Space {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
+}
+
+/// Corner radii.
+abstract final class Radii {
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 20;
+  static const double xxl = 24;
+}
 
 /// Brand gradient used for primary buttons, selected nav items and banners.
 const LinearGradient kBrandGradient = LinearGradient(
@@ -82,6 +104,15 @@ extension PaletteX on BuildContext {
   Palette get pal =>
       Theme.of(this).brightness == Brightness.dark ? Palette.dark : Palette.light;
 }
+
+/// Gradient behind product photos (also their loading placeholder).
+LinearGradient photoBackdrop(bool dark) => LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: dark
+          ? const [Color(0xFF14102E), Color(0xFF0A0820)]
+          : const [Color(0xFFF1EDFD), Color(0xFFE3DCF7)],
+    );
 
 ThemeData buildTheme(Brightness b) {
   final p = b == Brightness.dark ? Palette.dark : Palette.light;

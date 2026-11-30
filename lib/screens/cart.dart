@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../pricing.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../typography.dart';
@@ -44,9 +45,10 @@ class CartScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                 child: Row(children: [
-                  const Text('Your cart',
-                      style: TextStyle(
-                          fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
+                  Semantics(
+                    header: true,
+                    child: Text('Your cart', style: AppText.headline),
+                  ),
                   if (lines.isNotEmpty) ...[
                     const SizedBox(width: 10),
                     Text('${s.cartCount} item${s.cartCount == 1 ? '' : 's'}',
@@ -55,7 +57,19 @@ class CartScreen extends StatelessWidget {
                   const Spacer(),
                   if (lines.isNotEmpty)
                     Pressable(
-                      onTap: s.clearCart,
+                      onTap: () {
+                        final saved = lines;
+                        final code = s.coupon.value;
+                        s.clearCart();
+                        toast(context, 'Cart cleared',
+                            icon: Icons.delete_outline_rounded,
+                            actionLabel: 'Undo', onAction: () {
+                          s.cart.value = saved;
+                          s.coupon.value = code;
+                        });
+                      },
+                      semanticLabel: 'Clear cart',
+                      minSize: 48,
                       child: Text('Clear',
                           style: TextStyle(color: p.muted, fontWeight: FontWeight.w700)),
                     ),
@@ -80,7 +94,7 @@ class CartScreen extends StatelessWidget {
                         final summary = OrderSummary(subtotal: sub, discount: disc, shipping: 0);
 
                         // Wide: items on the left, sticky summary panel on the right.
-                        if (c.maxWidth >= 860) {
+                        if (c.maxWidth >= Breakpoints.twoPane) {
                           return Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -334,7 +348,8 @@ class _CouponBoxState extends State<_CouponBox> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final applied = widget.state.coupon.value;
+    final applied = widget.state.appliedCoupon;
+    final problem = widget.state.couponProblem;
     return SurfaceCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -347,22 +362,30 @@ class _CouponBoxState extends State<_CouponBox> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: p.success.withValues(alpha: 0.12),
+              color: (problem == null ? p.successText : p.warningText).withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: p.success.withValues(alpha: 0.5)),
+              border: Border.all(
+                  color: (problem == null ? p.successText : p.warningText).withValues(alpha: 0.5)),
             ),
             child: Row(children: [
-              Icon(Icons.check_circle_rounded, color: p.successText, size: 20),
+              Icon(problem == null ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+                  color: problem == null ? p.successText : p.warningText, size: 20),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(applied, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  Text(AppState.couponInfo[applied] ?? '',
-                      style: TextStyle(color: p.muted, fontSize: 12)),
-                ]),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(applied.code, style: AppText.bodyStrong.copyWith(fontWeight: kExtraBold)),
+                    Text(problem ?? applied.description,
+                        style: AppText.caption.copyWith(
+                            color: problem == null ? p.muted : p.warningText)),
+                  ]),
+                ),
               ),
               Pressable(
                 onTap: widget.state.removeCoupon,
+                semanticLabel: 'Remove promo code ${applied.code}',
+                minSize: 48,
                 child: Icon(Icons.close_rounded, color: p.muted),
               ),
             ]),
@@ -383,14 +406,17 @@ class _CouponBoxState extends State<_CouponBox> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(_error!,
-                  style: const TextStyle(color: Color(0xFFEF4444), fontSize: 12.5)),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(_error!, style: AppText.caption.copyWith(color: p.dangerText)),
+              ),
             ),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final e in AppState.couponInfo.entries)
+            for (final c in kCoupons)
               Pressable(
-                onTap: () => _apply(e.key),
+                onTap: () => _apply(c.code),
+                semanticLabel: 'Apply ${c.code}: ${c.description}',
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
@@ -398,7 +424,7 @@ class _CouponBoxState extends State<_CouponBox> {
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: p.accent2.withValues(alpha: 0.4)),
                   ),
-                  child: Text('${e.key} · ${e.value}',
+                  child: Text('${c.code} · ${c.description}',
                       style: TextStyle(color: p.accent2, fontSize: 12, fontWeight: FontWeight.w700)),
                 ),
               ),

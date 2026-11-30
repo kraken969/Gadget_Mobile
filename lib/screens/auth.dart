@@ -171,7 +171,9 @@ class _AuthScreenState extends State<AuthScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
         child: Row(children: [
           RoundIconButton(
-              icon: Icons.close_rounded, onTap: () => Navigator.of(context).pop(false)),
+              icon: Icons.close_rounded,
+              semanticLabel: 'Close',
+              onTap: () => Navigator.of(context).pop(false)),
           const Spacer(),
         ]),
       ),

@@ -771,7 +771,42 @@ final List<String> kBrands = () {
     });
 }();
 
-Product productById(String id) => kProducts.firstWhere((p) => p.id == id);
+final Map<String, Product> _productIndex = {for (final p in kProducts) p.id: p};
+
+/// Product by id, or null when it is no longer in the catalogue
+/// (saved carts, wishlists and orders can outlive a product).
+Product? findProduct(String id) => _productIndex[id];
+
+/// Product by id for ids that are known to exist (hard-coded banners etc.).
+/// Throws [StateError] for unknown ids; prefer [findProduct] for saved data.
+Product productById(String id) =>
+    _productIndex[id] ?? (throw StateError('Unknown product id: $id'));
+
+/// Lower-case text that search matches against, built once per product.
+final Map<String, String> _searchText = {
+  for (final p in kProducts)
+    p.id: '${p.brand} ${p.name} ${p.category.singular} ${p.category.plural} '
+            '${p.chips.join(' ')} ${p.secondHand ? '2nd hand used' : 'new'}'
+        .toLowerCase(),
+};
+
+/// True when every word of [query] appears in the product's searchable text,
+/// so "macbook 16gb" or "samsung ultra" match regardless of word order.
+bool matchesQuery(Product p, List<String> words) {
+  if (words.isEmpty) return true;
+  final text = _searchText[p.id] ?? '';
+  for (final w in words) {
+    if (!text.contains(w)) return false;
+  }
+  return true;
+}
+
+/// Splits raw search input into lower-case words.
+List<String> queryWords(String raw) => raw
+    .toLowerCase()
+    .split(RegExp(r'\s+'))
+    .where((w) => w.isNotEmpty)
+    .toList(growable: false);
 
 // ───────────────────────── Product photos ─────────────────────────
 
@@ -780,16 +815,20 @@ Product productById(String id) => kProducts.firstWhere((p) => p.id == id);
 /// Photos dropped into `assets/images/` named `<product-id>.jpg`,
 /// `<product-id>-2.jpg`, `<product-id>-3.png` … are picked up automatically by
 /// [loadProductImages]. You can also list URLs here by hand, e.g.
-/// `kProductImages['iphone-18-pro-max'] = ['https://example.com/a.jpg'];`
+/// `addProductImages('iphone-18-pro-max', ['https://example.com/a.jpg']);`
 final Map<String, List<String>> kProductImages = {};
 
 extension ProductPhotos on Product {
-  List<String> get images {
-    final list = kProductImages[id];
-    if (list == null || list.length < 2) return list ?? const [];
-    // Same photo listed twice (e.g. found in assets/ AND added by hand) = one photo.
-    return list.toSet().toList(growable: false);
+  List<String> get images => kProductImages[id] ?? const [];
+}
+
+/// Registers photo sources for a product (deduplicated, order kept).
+void addProductImages(String id, Iterable<String> sources) {
+  final list = [...?kProductImages[id]];
+  for (final s in sources) {
+    if (!list.contains(s)) list.add(s);
   }
+  kProductImages[id] = List.unmodifiable(list);
 }
 
 /// Scans bundled assets for photos that match product ids. Never throws.
@@ -810,7 +849,7 @@ Future<void> loadProductImages() async {
       }
       if (found.isEmpty) continue;
       found.sort((a, b) => a.$1.compareTo(b.$1));
-      kProductImages[p.id] = [...?kProductImages[p.id], for (final f in found) f.$2];
+      addProductImages(p.id, [for (final f in found) f.$2]);
     }
   } catch (e) {
     debugPrint('Could not scan product photos: $e');

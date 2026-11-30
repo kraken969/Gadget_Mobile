@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../auth.dart';
 import '../data.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../typography.dart';
+import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/header.dart';
 import '../widgets/layout.dart';
@@ -16,6 +16,19 @@ import '../widgets/product_card.dart';
 import 'catalog.dart';
 import 'orders.dart';
 
+/// Home rails, computed once: the catalogue is static at runtime.
+final List<Product> _deals = kProducts.where((e) => (e.discountPct ?? 0) > 0).toList()
+  ..sort((a, b) => b.discountPct!.compareTo(a.discountPct!));
+
+/// Most-reviewed in-stock products (a popularity proxy until real sales data).
+final List<Product> _popular = (kProducts.where((e) => e.stock > 0).toList()
+      ..sort((a, b) => b.reviews.compareTo(a.reviews)))
+    .take(8)
+    .toList(growable: false);
+
+/// Newest catalogue entries (the list is kept in the order products were added).
+final List<Product> _newest = kProducts.reversed.take(8).toList(growable: false);
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -23,16 +36,14 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final p = context.pal;
-    final fresh = kProducts.reversed.take(6).toList();
-    final deals = kProducts.where((e) => e.discountPct != null).toList()
-      ..sort((a, b) => b.discountPct!.compareTo(a.discountPct!));
+    final deals = _deals;
     final wide = isWide(context);
 
     return Scaffold(
       backgroundColor: p.bg,
       body: Container(
         decoration: BoxDecoration(
-          gradient: p == Palette.dark
+          gradient: p.isDark
               ? const RadialGradient(
                   center: Alignment(0.9, -1.1),
                   radius: 1.1,
@@ -53,7 +64,7 @@ class HomeScreen extends StatelessWidget {
               const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: _SectionTitle('Shop by Category'),
+                  child: SectionHeader(title: 'Shop by category'),
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 14)),
@@ -65,7 +76,7 @@ class HomeScreen extends StatelessWidget {
                 const SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: SectionHeader(title: 'Hot deals', subtitle: 'Limited-time price drops'),
+                    child: SectionHeader(title: 'Hot deals', subtitle: 'Biggest price drops right now'),
                   ),
                 ),
                 const SliverToBoxAdapter(child: SizedBox(height: 14)),
@@ -75,25 +86,35 @@ class HomeScreen extends StatelessWidget {
               const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: SectionHeader(title: 'Shop by brand'),
+                  child: SectionHeader(title: 'Popular right now', subtitle: 'Most reviewed by shoppers'),
                 ),
               ),
-              const SliverToBoxAdapter(child: SizedBox(height: 12)),
-              SliverToBoxAdapter(child: _BrandRow()),
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+              SliverToBoxAdapter(child: _HRow(products: _popular, prefix: 'home-popular')),
               const SliverToBoxAdapter(child: SizedBox(height: 28)),
               const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: SectionHeader(title: 'Just landed', subtitle: 'Fresh in the last few weeks'),
+                  child: SectionHeader(title: 'Shop by brand'),
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 12)),
+              const SliverToBoxAdapter(child: _BrandRow()),
+              const SliverToBoxAdapter(child: SizedBox(height: 28)),
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SectionHeader(title: 'New arrivals', subtitle: 'Latest additions to the store'),
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 14)),
-              SliverToBoxAdapter(child: _HRow(products: fresh, prefix: 'home-new')),
+              SliverToBoxAdapter(child: _HRow(products: _newest, prefix: 'home-new')),
               SliverToBoxAdapter(
                 child: ValueListenableBuilder<List<String>>(
                   valueListenable: s.recent,
                   builder: (_, ids, __) {
-                    if (ids.isEmpty) return const SizedBox.shrink();
+                    final viewed = ids.map(findProduct).whereType<Product>().toList();
+                    if (viewed.isEmpty) return const SizedBox.shrink();
                     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       const SizedBox(height: 28),
                       const Padding(
@@ -101,7 +122,7 @@ class HomeScreen extends StatelessWidget {
                         child: SectionHeader(title: 'Recently viewed'),
                       ),
                       const SizedBox(height: 14),
-                      _HRow(products: [for (final id in ids) productById(id)], prefix: 'home-recent'),
+                      _HRow(products: viewed, prefix: 'home-recent'),
                     ]);
                   },
                 ),
@@ -117,34 +138,6 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text, {this.action, this.onAction});
-  final String text;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Row(children: [
-      Expanded(
-        child: Text(text,
-            style: AppText.title),
-      ),
-      if (action != null)
-        Pressable(
-          onTap: onAction,
-          child: Row(children: [
-            Text(action!,
-                style: AppText.bodyStrong.copyWith(color: p.accent)),
-            const SizedBox(width: 4),
-            Icon(Icons.arrow_forward_rounded, size: 17, color: p.accent),
-          ]),
-        ),
-    ]);
-  }
-}
-
 /// Wide: search + bell + cart + avatar. Phone: logo and title with the same actions,
 /// the search field sits underneath.
 class _TopBar extends StatelessWidget {
@@ -154,9 +147,7 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final s = AppScope.of(context);
-
-    final actions = HeaderActions(avatar: wide, theme: !wide);
+    final actions = HeaderActions(avatar: wide, wishlist: !wide);
 
     if (wide) {
       return Padding(
@@ -181,27 +172,16 @@ class _TopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
       child: Column(children: [
         Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF8B5CF6), Color(0xFF4F46E5)],
-              ),
-            ),
-            child: const Text('GM',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-          ),
+          const AppLogo(size: 40),
           const SizedBox(width: 10),
-          const Expanded(
-            child: Text('Gadget Mobile',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text('Gadget Mobile',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.titleSmall.copyWith(fontSize: 19, color: p.text)),
+            ),
           ),
           actions,
         ]),
@@ -234,7 +214,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
   static const _banners = [
     _Banner('Upgrade Your\nTech Life', 'Best devices. Better price.', 'Shop Now', 'macbook-pro-m5-pro',
         'iphone-18-pro-max', 1),
-    _Banner('Flagship phones,\nsmarter prices', 'Save up to ฿5,000 on select models.', 'Shop phones',
+    _Banner('Flagship phones,\nsmarter prices', 'Price drops on select models.', 'Shop phones',
         'macbook-pro-m5-pro', 'iphone-18-pro-max', 2),
     _Banner('Business laptops\nfrom ฿15,900', 'Built for work. Warranty included.', 'Shop laptops',
         'thinkpad-t14', 'iphone-18-pro-max', 1),
@@ -361,6 +341,7 @@ class _BannerCard extends StatelessWidget {
     return Pressable(
       scale: 0.99,
       onTap: () => s.tab.value = b.tab,
+      semanticLabel: '${b.title.replaceAll('\n', ' ')}. ${b.subtitle} ${b.cta}',
       child: Stack(fit: StackFit.expand, children: [
         const DecoratedBox(
           decoration: BoxDecoration(
@@ -762,6 +743,8 @@ class _Pill extends StatelessWidget {
     return Pressable(
       scale: 0.96,
       onTap: onTap,
+      semanticLabel: label,
+      toggled: selected,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         height: 36,
@@ -783,6 +766,8 @@ class _Pill extends StatelessWidget {
 }
 
 class _BrandRow extends StatelessWidget {
+  const _BrandRow();
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -810,7 +795,7 @@ class _BrandRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: p.border),
             ),
-            child: Text(kBrands[i], style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(kBrands[i], style: AppText.bodyStrong.copyWith(fontWeight: kBold)),
           ),
         ),
       ),
@@ -826,8 +811,8 @@ class _TrustRow extends StatelessWidget {
     final p = context.pal;
     const items = [
       (Icons.verified_user_rounded, 'Warranty', 'On every device'),
-      (Icons.local_shipping_rounded, 'Free delivery', 'Insured, tracked'),
-      (Icons.autorenew_rounded, '7-day return', 'No questions'),
+      (Icons.local_shipping_rounded, 'Free delivery', 'Standard, 2–3 days'),
+      (Icons.autorenew_rounded, '7-day returns', 'Easy and tracked'),
     ];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -897,17 +882,22 @@ class _ActiveOrderBanner extends StatelessWidget {
       builder: (_, orders, __) {
         final o = orders.where((x) => x.isActive).firstOrNull;
         if (o == null) return const SizedBox.shrink();
+        final c = o.status.colorOf(p);
+        final when = o.overdueAt(DateTime.now())
+            ? 'Awaiting a delivery update'
+            : 'Arriving by ${fmtDate(o.eta)}';
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
           child: Pressable(
             scale: 0.99,
+            semanticLabel: 'Order ${o.id}, ${o.status.label}. $when. Track order',
             onTap: () => openOrder(context, o.id),
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
-                color: o.status.color.withValues(alpha: 0.10),
-                border: Border.all(color: o.status.color.withValues(alpha: 0.45)),
+                color: c.withValues(alpha: 0.10),
+                border: Border.all(color: c.withValues(alpha: 0.45)),
               ),
               child: Row(children: [
                 Container(
@@ -915,9 +905,9 @@ class _ActiveOrderBanner extends StatelessWidget {
                   height: 42,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: o.status.color.withValues(alpha: 0.2),
+                    color: c.withValues(alpha: 0.2),
                   ),
-                  child: Icon(o.status.icon, color: o.status.color, size: 22),
+                  child: Icon(o.status.icon, color: c, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -925,14 +915,12 @@ class _ActiveOrderBanner extends StatelessWidget {
                     Text('Order ${o.id} · ${o.status.label}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                        style: AppText.bodyStrong.copyWith(fontWeight: kExtraBold)),
                     const SizedBox(height: 2),
-                    Text('Arriving by ${fmtDate(o.eta)}',
-                        style: TextStyle(color: p.muted, fontSize: 12.5)),
+                    Text(when, style: AppText.caption.copyWith(color: p.muted)),
                   ]),
                 ),
-                Text('Track',
-                    style: TextStyle(color: p.accent, fontWeight: FontWeight.w800, fontSize: 13.5)),
+                Text('Track', style: AppText.buttonSmall.copyWith(color: p.accent)),
                 Icon(Icons.chevron_right_rounded, color: p.accent),
               ]),
             ),

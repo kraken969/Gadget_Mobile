@@ -68,6 +68,18 @@ class CartLine {
   int get total => unit * qty;
 
   CartLine withQty(int q) => CartLine(product, variant, q);
+
+  Map<String, Object?> toJson() => {'product': product.id, 'variant': variant, 'qty': qty};
+
+  /// Null when the product is gone or sold out. Variant and quantity are
+  /// clamped to what the current catalogue allows.
+  static CartLine? fromJson(Map<String, dynamic> j, Product? Function(String id) lookup) {
+    final p = lookup(j['product'] as String);
+    if (p == null || p.stock <= 0) return null;
+    final v = ((j['variant'] as num?)?.toInt() ?? 0).clamp(0, p.variants.length - 1);
+    final q = ((j['qty'] as num?)?.toInt() ?? 1).clamp(1, p.stock);
+    return CartLine(p, v, q);
+  }
 }
 
 // ───────────────────────── Addresses & orders ─────────────────────────
@@ -139,15 +151,56 @@ class Address {
 
 enum OrderStatus { processing, shipped, delivered, cancelled }
 
+/// One purchased line, stored as a snapshot so an order still reads correctly
+/// after the catalogue changes. [product] is the live catalogue entry when it
+/// still exists (used for pictures and "Buy again"), otherwise null.
 class OrderItem {
-  const OrderItem(this.product, this.variantLabel, this.unit, this.qty);
-  final Product product;
-  final String variantLabel;
+  const OrderItem({
+    required this.productId,
+    required this.name,
+    required this.variantLabel,
+    required this.unit,
+    required this.qty,
+    this.product,
+  });
+
+  factory OrderItem.fromLine(CartLine l) => OrderItem(
+        productId: l.product.id,
+        name: l.product.title,
+        variantLabel: l.product.variants[l.variant].label,
+        unit: l.unit,
+        qty: l.qty,
+        product: l.product,
+      );
+
+  final String productId, name, variantLabel;
   final int unit, qty;
+  final Product? product;
+
   int get total => unit * qty;
 
-  Map<String, Object?> toJson() =>
-      {'product': product.id, 'variant': variantLabel, 'unit': unit, 'qty': qty};
+  Map<String, Object?> toJson() => {
+        'product': productId,
+        'name': name,
+        'variant': variantLabel,
+        'unit': unit,
+        'qty': qty,
+      };
+
+  /// [lookup] returns the live product or null if it was removed.
+  factory OrderItem.fromJson(Map<String, dynamic> j, Product? Function(String id) lookup) {
+    final id = j['product'] as String;
+    final live = lookup(id);
+    return OrderItem(
+      productId: id,
+      // Older saves had no name: fall back to the live product, then the id.
+      name: j['name'] as String? ?? live?.title ?? id,
+      variantLabel: j['variant'] as String? ?? '',
+      unit: (j['unit'] as num).toInt(),
+      qty: (j['qty'] as num).toInt(),
+      product: live,
+    );
+  }
 }
 
 class Order {
@@ -162,6 +215,7 @@ class Order {
     required this.address,
     required this.payment,
     required this.express,
+    this.coupon,
   });
 
   final String id, payment;
@@ -171,11 +225,15 @@ class Order {
   final OrderStatus status;
   final Address address;
   final bool express;
+  final String? coupon;
 
   int get total => subtotal - discount + shipping;
   int get itemCount => items.fold(0, (s, i) => s + i.qty);
   bool get isActive => status == OrderStatus.processing || status == OrderStatus.shipped;
   DateTime get eta => createdAt.add(Duration(days: express ? 1 : 3));
+
+  /// Active order whose estimated date has gone by without a status update.
+  bool overdueAt(DateTime now) => isActive && now.isAfter(eta);
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -188,25 +246,25 @@ class Order {
         'address': address.toJson(),
         'payment': payment,
         'express': express,
+        if (coupon != null) 'coupon': coupon,
       };
 
-  /// [lookup] resolves a product id (so stored orders follow catalog changes).
-  factory Order.fromJson(Map<String, dynamic> j, Product Function(String id) lookup) => Order(
+  factory Order.fromJson(Map<String, dynamic> j, Product? Function(String id) lookup) => Order(
         id: j['id'] as String,
         createdAt: DateTime.parse(j['createdAt'] as String),
         items: [
           for (final i in (j['items'] as List).cast<Map<String, dynamic>>())
-            OrderItem(lookup(i['product'] as String), i['variant'] as String, i['unit'] as int,
-                i['qty'] as int),
+            OrderItem.fromJson(i, lookup),
         ],
-        subtotal: j['subtotal'] as int,
-        discount: j['discount'] as int,
-        shipping: j['shipping'] as int,
+        subtotal: (j['subtotal'] as num).toInt(),
+        discount: (j['discount'] as num).toInt(),
+        shipping: (j['shipping'] as num).toInt(),
         status: OrderStatus.values.firstWhere((x) => x.name == j['status'],
             orElse: () => OrderStatus.processing),
-        address: Address.fromJson(j['address'] as Map<String, dynamic>),
+        address: Address.fromJson((j['address'] as Map).cast<String, dynamic>()),
         payment: j['payment'] as String,
-        express: j['express'] as bool,
+        express: j['express'] as bool? ?? false,
+        coupon: j['coupon'] as String?,
       );
 
   Order withStatus(OrderStatus s) => Order(
@@ -220,5 +278,6 @@ class Order {
         address: address,
         payment: payment,
         express: express,
+        coupon: coupon,
       );
 }

@@ -43,7 +43,8 @@ class AuthService {
 
   Future<void> init() async {
     try {
-      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+          .timeout(const Duration(seconds: 8));
       available = true;
       final auth = FirebaseAuth.instance;
       user.value = _map(auth.currentUser);

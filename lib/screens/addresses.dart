@@ -36,16 +36,7 @@ class AddressesScreen extends StatelessWidget {
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(children: [
-              RoundIconButton(
-                  icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(selectMode ? 'Choose address' : 'Addresses',
-                    style: const TextStyle(
-                        fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-              ),
-            ]),
+            child: PageTitleBar(title: selectMode ? 'Choose address' : 'Addresses'),
           ),
           Expanded(
             child: ValueListenableBuilder<List<Address>>(
@@ -303,14 +294,7 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(children: [
-              RoundIconButton(
-                  icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
-              const SizedBox(width: 12),
-              Text(editing ? 'Edit address' : 'New address',
-                  style: const TextStyle(
-                      fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-            ]),
+            child: PageTitleBar(title: editing ? 'Edit address' : 'New address'),
           ),
           Expanded(
             child: Form(

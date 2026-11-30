@@ -7,8 +7,18 @@ import '../theme.dart';
 import 'common.dart';
 import 'product_card.dart';
 
+/// Layout breakpoints (logical px).
+abstract final class Breakpoints {
+  /// Window width from which navigation becomes a side rail.
+  static const double medium = 840;
+
+  /// Available content width from which a screen splits into two panes
+  /// (filters + results, items + summary, gallery + details).
+  static const double twoPane = 860;
+}
+
 /// Width from which the app switches to the desktop/tablet layout.
-const double kWideBreakpoint = 840;
+const double kWideBreakpoint = Breakpoints.medium;
 const double kMaxContentWidth = 1480;
 
 bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= kWideBreakpoint;

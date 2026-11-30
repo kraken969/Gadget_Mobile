@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../pricing.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../typography.dart';
@@ -11,8 +11,10 @@ import '../widgets/product_art.dart';
 import 'addresses.dart';
 import 'orders.dart';
 
-/// Demo notice is hidden in release builds.
-const bool kDemoCheckout = !kReleaseMode;
+/// True while no real payment provider is connected. Every checkout and
+/// order screen then says plainly that no money is taken. Switch it off only
+/// once real payments (server-side order creation) are in place.
+const bool kDemoCheckout = true;
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key, this.buyNow});
@@ -27,7 +29,7 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   static const _methods = [
     (Icons.qr_code_2_rounded, 'PromptPay QR', 'Instant, no fees'),
-    (Icons.credit_card_rounded, 'Credit / debit card', 'Visa, Mastercard, JCB'),
+    (Icons.credit_card_rounded, 'Credit / debit card', 'Visa, Mastercard, JCB · demo, no card is charged'),
     (Icons.local_shipping_outlined, 'Cash on delivery', 'Pay when it arrives'),
   ];
 
@@ -35,6 +37,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _express = false;
   int _method = 0;
   bool _init = false;
+  bool _placing = false;
 
   @override
   void didChangeDependencies() {
@@ -43,7 +46,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _init = true;
       final s = AppScope.of(context);
       _address = s.defaultAddress;
-      _method = s.lastPaymentMethod;
+      _method = s.lastPaymentMethod.clamp(0, _methods.length - 1);
     }
   }
 
@@ -72,6 +75,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   void _place(AppState s) {
+    // One order per tap, even if the button is hit twice during the transition.
+    if (_placing) return;
+    _placing = true;
     final order = s.placeOrder(
       address: _address!,
       payment: _methods[_method].$2,
@@ -97,15 +103,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             final lines = widget.buyNow != null ? [widget.buyNow!] : s.cart.value;
             final count = lines.fold<int>(0, (t, l) => t + l.qty);
             final sub = lines.fold<int>(0, (t, l) => t + l.total);
-            final disc = s.discountFor(sub);
-            final ship = _express ? 150 : 0;
+            final disc = s.checkoutDiscount(sub, fromCart: widget.buyNow == null);
+            final ship = shippingFor(express: _express);
             final total = sub - disc + ship;
             final canPay = _address != null && lines.isNotEmpty;
 
             final sections = <Widget>[
-              _Section(title: 'Delivery address', child: _addressTile(p)),
+              if (kDemoCheckout) const _DemoBanner(),
+              _Section(title: '1 · Delivery address', child: _addressTile(p)),
               _Section(
-                title: 'Delivery option',
+                title: '2 · Delivery option',
                 child: Column(children: [
                   _OptionTile(
                     icon: Icons.local_shipping_outlined,
@@ -120,14 +127,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     icon: Icons.bolt_rounded,
                     title: 'Express',
                     subtitle: 'Next business day',
-                    trailing: baht(150),
+                    trailing: baht(kExpressFee),
                     selected: _express,
                     onTap: () => setState(() => _express = true),
                   ),
                 ]),
               ),
               _Section(
-                title: 'Payment method',
+                title: '3 · Payment method',
                 child: Column(children: [
                   for (var i = 0; i < _methods.length; i++) ...[
                     if (i > 0) const SizedBox(height: 10),
@@ -142,7 +149,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ]),
               ),
               _Section(
-                title: 'Items ($count)',
+                title: '4 · Review items ($count)',
                 child: SurfaceCard(
                   child: Column(children: [
                     for (var i = 0; i < lines.length; i++) ...[
@@ -179,28 +186,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
             Widget payButton() => PrimaryButton(
                   label: 'Place order · ${baht(total)}',
-                  icon: Icons.lock_rounded,
+                  icon: kDemoCheckout ? Icons.science_outlined : Icons.lock_rounded,
                   height: 54,
-                  onTap: canPay ? () => _place(s) : null,
+                  onTap: canPay && !_placing ? () => _place(s) : null,
                 );
 
             return Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Row(children: [
-                  RoundIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      semanticLabel: 'Back',
-                      onTap: () => Navigator.of(context).pop()),
-                  const SizedBox(width: 12),
-                  const Text('Checkout',
-                      style: TextStyle(
-                          fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-                ]),
+                child: const PageTitleBar(title: 'Checkout'),
               ),
               Expanded(
                 child: LayoutBuilder(builder: (context, c) {
-                  if (c.maxWidth >= 860) {
+                  if (c.maxWidth >= Breakpoints.twoPane) {
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -287,6 +285,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (a == null) {
       return Pressable(
         onTap: _pickAddress,
+        semanticLabel: 'Add delivery address',
         child: SurfaceCard(
           child: Row(children: [
             Icon(Icons.add_location_alt_rounded, color: p.accent),
@@ -303,6 +302,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return Pressable(
       scale: 0.99,
       onTap: _pickAddress,
+      semanticLabel: 'Deliver to ${a.label}, ${a.name}, ${a.oneLine}. Change address',
       child: SurfaceCard(
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(Icons.location_on_rounded, color: p.accent),
@@ -364,6 +364,8 @@ class _OptionTile extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       scale: 0.99,
+      toggled: selected,
+      semanticLabel: '$title. $subtitle${trailing == null ? '' : '. $trailing'}',
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(14),
@@ -442,12 +444,9 @@ class OrderSuccessScreen extends StatelessWidget {
                   _Row('Payment', order.payment),
                 ]),
               ),
-              // Shown only in debug/profile builds; set kDemoCheckout=false to hide
-              // it everywhere once a real payment provider is wired in.
               if (kDemoCheckout) ...[
-                const SizedBox(height: 8),
-                Text('Demo checkout — no payment was taken.',
-                    style: AppText.caption.copyWith(color: p.muted)),
+                const SizedBox(height: 12),
+                const _DemoBanner(placed: true),
               ],
               const SizedBox(height: 22),
               PrimaryButton(
@@ -490,6 +489,45 @@ class _Row extends StatelessWidget {
         const Spacer(),
         Text(b, style: const TextStyle(fontWeight: FontWeight.w800)),
       ]),
+    );
+  }
+}
+
+/// Clear, always-visible notice that this store doesn't take real payments.
+class _DemoBanner extends StatelessWidget {
+  const _DemoBanner({this.placed = false});
+
+  /// Wording for the order-placed screen.
+  final bool placed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Padding(
+      padding: EdgeInsets.only(bottom: placed ? 0 : 18),
+      child: Semantics(
+        liveRegion: placed,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: p.warningText.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(Radii.md),
+            border: Border.all(color: p.warningText.withValues(alpha: 0.5)),
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.science_outlined, size: 20, color: p.warningText),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                placed
+                    ? 'Demo order — no payment was taken and nothing will be shipped.'
+                    : 'Demo store — placing an order takes no payment and ships nothing.',
+                style: AppText.bodyStrong.copyWith(color: p.text, fontSize: 13),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

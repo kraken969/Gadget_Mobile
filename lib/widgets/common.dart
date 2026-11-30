@@ -4,11 +4,7 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import '../typography.dart';
 
-String baht(int v) {
-  final s = v.toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
-  return '฿$s';
-}
+export '../format.dart';
 
 /// Tap target with a springy press-scale and haptic tick.
 ///
@@ -355,6 +351,36 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
+/// Back button + page title (+ an optional widget at the right), the top row
+/// of every pushed page.
+class PageTitleBar extends StatelessWidget {
+  const PageTitleBar({super.key, required this.title, this.trailing});
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      RoundIconButton(
+        icon: Icons.arrow_back_rounded,
+        semanticLabel: 'Back',
+        onTap: () => Navigator.of(context).maybePop(),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.headline.copyWith(fontSize: 26)),
+        ),
+      ),
+      if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+    ]);
+  }
+}
+
 class SectionHeader extends StatelessWidget {
   const SectionHeader({super.key, required this.title, this.subtitle, this.action, this.onAction});
   final String title;
@@ -470,23 +496,6 @@ class EmptyState extends StatelessWidget {
     );
   }
 }
-
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/// Estimated delivery date: [businessDays] working days from [from], e.g.
-/// "Tue 3 Dec". Weekends are skipped.
-String deliveryBy({int businessDays = 3, DateTime? from}) {
-  var d = from ?? DateTime.now();
-  var left = businessDays;
-  while (left > 0) {
-    d = d.add(const Duration(days: 1));
-    if (d.weekday <= DateTime.friday) left--;
-  }
-  return '${_weekdays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
-}
-
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-String fmtDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = 20});

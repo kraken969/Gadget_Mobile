@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../typography.dart';
 import '../widgets/common.dart';
 import '../widgets/layout.dart';
+import '../widgets/pills.dart';
 
 enum _Sort { featured, priceLow, priceHigh, rating }
 
@@ -141,7 +142,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   List<Product> _items() {
-    final q = _query.value;
+    final words = queryWords(_query.value);
     final list = kProducts.where((e) {
       if (_f.category != null && e.category != _f.category) return false;
       if (_f.brand != null && e.brand != _f.brand) return false;
@@ -149,11 +150,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (_f.cond == 2 && !e.secondHand) return false;
       if (_f.priceMin != null && e.price < _f.priceMin!) return false;
       if (_f.priceMax != null && e.price > _f.priceMax!) return false;
-      if (q.isNotEmpty &&
-          !'${e.brand} ${e.name} ${e.chips.join(' ')}'.toLowerCase().contains(q)) {
-        return false;
-      }
-      return true;
+      return matchesQuery(e, words);
     }).toList();
     switch (_f.sort) {
       case _Sort.featured:
@@ -196,7 +193,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           builder: (context, _) {
             final items = _items();
             return LayoutBuilder(builder: (context, c) {
-              final wide = c.maxWidth >= 900;
+              final wide = c.maxWidth >= Breakpoints.twoPane;
               final results = _results(context, items, wide);
               if (!wide) return results;
               return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -237,9 +234,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ],
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title,
-                      style: const TextStyle(
-                          fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
+                  Semantics(header: true, child: Text(title, style: AppText.headline)),
                   Semantics(
                     liveRegion: true,
                     child: Text(
@@ -299,6 +294,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 Expanded(
                   child: Pressable(
                     onTap: _openFilters,
+                    semanticLabel:
+                        _activeCount == 0 ? 'Filters' : 'Filters, $_activeCount active',
                     child: _ToolBox(
                       icon: Icons.tune_rounded,
                       label: 'Filters',
@@ -398,54 +395,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
 // ───────────────────────── Filter UI ─────────────────────────
 
-/// Compact selectable pill. Shrink-wraps its label (never stretches to fill a row).
-class FilterPill extends StatelessWidget {
-  const FilterPill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-  });
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Pressable(
-      onTap: onTap,
-      semanticLabel: label,
-      toggled: selected,
-      minSize: 48,
-      focusRadius: 12,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          color: selected ? p.accent2.withValues(alpha: 0.18) : p.surface,
-          border: Border.all(color: selected ? p.accent2 : p.border),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[
-            Icon(icon, size: 15, color: selected ? p.accent2 : p.muted),
-            const SizedBox(width: 5),
-          ],
-          Text(label,
-              style: AppText.label.copyWith(
-                fontSize: 14,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? p.accent : p.muted,
-              )),
-        ]),
-      ),
-    );
-  }
-}
-
 class _ToolBox extends StatelessWidget {
   const _ToolBox({required this.icon, required this.label, this.badge = 0});
   final IconData icon;
@@ -498,6 +447,8 @@ class _ActiveChip extends StatelessWidget {
     final p = context.pal;
     return Pressable(
       onTap: onRemove,
+      semanticLabel: 'Remove filter: $label',
+      minSize: 48,
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
         decoration: BoxDecoration(
@@ -573,16 +524,27 @@ class _FilterGroups extends StatelessWidget {
 }
 
 /// Budget filter: quick presets plus a range slider.
-class _PriceGroup extends StatelessWidget {
+///
+/// While the slider is dragged only this widget rebuilds; the catalogue is
+/// re-filtered once, when the thumb is released.
+class _PriceGroup extends StatefulWidget {
   const _PriceGroup({required this.filters});
   final _Filters filters;
 
   @override
+  State<_PriceGroup> createState() => _PriceGroupState();
+}
+
+class _PriceGroupState extends State<_PriceGroup> {
+  RangeValues? _drag;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final f = filters;
-    final lo = (f.priceMin ?? _priceLo).clamp(_priceLo, _priceHi);
-    final hi = (f.priceMax ?? _priceHi).clamp(_priceLo, _priceHi);
+    final f = widget.filters;
+    final lo = _drag?.start.round() ?? (f.priceMin ?? _priceLo).clamp(_priceLo, _priceHi);
+    final hi = _drag?.end.round() ?? (f.priceMax ?? _priceHi).clamp(_priceLo, _priceHi);
+    final active = _drag != null || f.hasPrice;
     bool isPreset((String, int?, int?) x) => f.priceMin == x.$2 && f.priceMax == x.$3;
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
@@ -594,7 +556,7 @@ class _PriceGroup extends StatelessWidget {
                     color: p.muted, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
           ),
           Text(
-            f.hasPrice ? '${baht(lo)} – ${baht(hi)}' : 'Any price',
+            active ? '${baht(lo)} – ${baht(hi)}' : 'Any price',
             style: AppText.caption.copyWith(color: p.text, fontWeight: FontWeight.w700),
           ),
         ]),
@@ -622,7 +584,11 @@ class _PriceGroup extends StatelessWidget {
             values: RangeValues(lo.toDouble(), hi.toDouble()),
             labels: RangeLabels(baht(lo), baht(hi)),
             semanticFormatterCallback: (v) => baht(v.round()),
-            onChanged: (v) => f.setPrice(v.start.round(), v.end.round()),
+            onChanged: (v) => setState(() => _drag = v),
+            onChangeEnd: (v) {
+              setState(() => _drag = null);
+              f.setPrice(v.start.round(), v.end.round());
+            },
           ),
         ),
       ]),
@@ -745,52 +711,5 @@ class _FilterSheet extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// Single-line chip selector (used by My orders). Shrink-wraps each chip; scrolls
-/// horizontally on phones and wraps onto lines on wide screens.
-class ChipRow extends StatelessWidget {
-  const ChipRow({
-    super.key,
-    required this.labels,
-    required this.selected,
-    required this.onSelect,
-    this.leading,
-  });
-  final List<String> labels;
-  final int selected;
-  final ValueChanged<int> onSelect;
-  final IconData? leading;
-
-  Widget _pill(int i) => FilterPill(
-        label: labels[i],
-        selected: i == selected,
-        icon: i == 0 ? leading : null,
-        onTap: () => onSelect(i),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth >= 700) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [
-            for (var i = 0; i < labels.length; i++) _pill(i),
-          ]),
-        );
-      }
-      return SizedBox(
-        height: 58,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-          itemCount: labels.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (_, i) => _pill(i),
-        ),
-      );
-    });
   }
 }

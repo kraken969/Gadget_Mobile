@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../models.dart';
+import '../theme.dart';
 
 /// Product visual: the shop's own photo when one is available (see
 /// `kProductImages` in data.dart), otherwise a procedurally painted device.
@@ -28,15 +29,16 @@ class ProductArt extends StatelessWidget {
   final bool contained;
   final double padding;
 
-  /// Max decoded width in pixels (memory!). Defaults: 480 for card thumbnails,
-  /// 900 for full-size images. Pass a small value for tiny thumbnails.
+  /// Upper bound for the decoded width in physical pixels. Photos are decoded
+  /// at the size they are shown (layout width x device pixel ratio), never
+  /// larger than this, so big originals don't cost memory or scroll time.
   final int? decodeWidth;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     if (contained) {
-      return _ContainedArt(product, imageIndex, padding, dark, decodeWidth ?? 720);
+      return _ContainedArt(product, imageIndex, padding, dark, decodeWidth ?? 1024);
     }
     final painted = RepaintBoundary(
       child: CustomPaint(
@@ -58,7 +60,7 @@ class ProductArt extends StatelessWidget {
       fit: fit,
       dark: dark,
       fallback: painted,
-      decodeWidth: decodeWidth ?? 900,
+      decodeWidth: decodeWidth ?? 2048,
     );
   }
 }
@@ -88,14 +90,12 @@ class _ContainedArt extends StatelessWidget {
     }
     // Photo: full-bleed, centred (BoxFit.cover) like a store thumbnail. The
     // painted device is only the fallback if the photo fails to load.
-    return RepaintBoundary(
-      child: _Photo(
-        src: photos[imageIndex.clamp(0, photos.length - 1)],
-        fit: BoxFit.cover,
-        dark: dark,
-        fallback: paint(_Layer.all, inset: padding),
-        decodeWidth: decodeWidth,
-      ),
+    return _Photo(
+      src: photos[imageIndex.clamp(0, photos.length - 1)],
+      fit: BoxFit.cover,
+      dark: dark,
+      fallback: paint(_Layer.all, inset: padding),
+      decodeWidth: decodeWidth,
     );
   }
 }
@@ -106,25 +106,28 @@ class _Photo extends StatelessWidget {
     required this.fit,
     required this.dark,
     required this.fallback,
-    this.bare = false,
-    this.decodeWidth = 900,
+    required this.decodeWidth,
   });
   final String src;
   final BoxFit fit;
   final bool dark;
   final Widget fallback;
-
-  /// No backdrop of its own (the caller draws one) - just the centred image.
-  final bool bare;
   final int decodeWidth;
+
+  /// Decode width for a box [logicalWidth] wide, rounded up to a 128 px step
+  /// so near-identical sizes share one cache entry.
+  static int _cacheWidth(double logicalWidth, double dpr, int cap) {
+    if (!logicalWidth.isFinite || logicalWidth <= 0) return cap;
+    final px = (logicalWidth * dpr / 128).ceil() * 128;
+    return math.min(px, cap); // cap may be below one step for tiny thumbnails
+  }
 
   @override
   Widget build(BuildContext context) {
     Widget broken(BuildContext _, Object __, StackTrace? ___) => fallback;
-    // Decode at the size actually shown so big originals don't cost memory or
-    // scroll speed (cacheWidth resizes during decode; aspect ratio is kept).
-    // The backdrop behind the image is the placeholder; the image fades in once
-    // its first frame is ready. Sizes are fixed by the parent, so nothing shifts.
+    // The backdrop behind the image is the placeholder; the image fades in
+    // once its first frame is ready. The parent fixes the size, so nothing
+    // shifts while loading.
     Widget fadeIn(BuildContext _, Widget child, int? frame, bool sync) {
       if (sync) return child;
       return AnimatedOpacity(
@@ -134,46 +137,39 @@ class _Photo extends StatelessWidget {
       );
     }
 
-    final image = src.startsWith('http')
-        ? Image.network(
-            src,
-            fit: fit,
-            cacheWidth: decodeWidth,
-            gaplessPlayback: true,
-            filterQuality: FilterQuality.medium,
-            frameBuilder: fadeIn,
-            errorBuilder: broken,
-          )
-        : Image.asset(
-            src,
-            fit: fit,
-            cacheWidth: decodeWidth,
-            gaplessPlayback: true,
-            filterQuality: FilterQuality.medium,
-            frameBuilder: fadeIn,
-            errorBuilder: broken,
-          );
-    if (bare) {
-      return RepaintBoundary(child: SizedBox.expand(child: image));
-    }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return RepaintBoundary(
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: dark
-                ? const [Color(0xFF0B1226), Color(0xFF05070F)]
-                : const [Color(0xFFE9EEFA), Color(0xFFD3DBEF)],
-          ),
-        ),
-        child: SizedBox.expand(child: image),
+        decoration: BoxDecoration(gradient: photoBackdrop(dark)),
+        child: LayoutBuilder(builder: (context, c) {
+          final w = _cacheWidth(c.maxWidth, dpr, decodeWidth);
+          final image = src.startsWith('http')
+              ? Image.network(
+                  src,
+                  fit: fit,
+                  cacheWidth: w,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  frameBuilder: fadeIn,
+                  errorBuilder: broken,
+                )
+              : Image.asset(
+                  src,
+                  fit: fit,
+                  cacheWidth: w,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  frameBuilder: fadeIn,
+                  errorBuilder: broken,
+                );
+          return SizedBox.expand(child: image);
+        }),
       ),
     );
   }
 }
 
-enum _Layer { all, backdrop, device }
+enum _Layer { all, device }
 
 class _ArtPainter extends CustomPainter {
   _ArtPainter(this.accent, this.accent2, this.phone, this.dark,
@@ -198,13 +194,7 @@ class _ArtPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? const [Color(0xFF0B1226), Color(0xFF05070F)]
-              : const [Color(0xFFE9EEFA), Color(0xFFD3DBEF)],
-        ).createShader(rect),
+        ..shader = photoBackdrop(dark).createShader(rect),
     );
     // Colour glow
     canvas.drawRect(

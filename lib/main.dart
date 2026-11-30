@@ -1,6 +1,7 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'data.dart';
 import 'screens/shell.dart';
@@ -10,21 +11,45 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
-  // Never throws: if Firebase isn't configured the app simply runs without sign-in.
-  await state.auth.init();
-  // Restores wishlist, addresses, orders and theme from the last session.
+  // Independent start-up work runs in parallel; none of it throws.
+  // Firebase (sign-in) has a timeout, so a slow network can't hold the first
+  // frame for long: the app then simply runs in guest mode.
+  await Future.wait([state.auth.init(), loadProductImages()]);
+  // Needs to know who is signed in, so it runs after auth.
   await state.load();
-  // Picks up photos from assets/images/ (named after product ids). Never throws.
-  await loadProductImages();
   runApp(JmApp(state: state));
 }
 
-class JmApp extends StatelessWidget {
+class JmApp extends StatefulWidget {
   const JmApp({super.key, required this.state});
   final AppState state;
 
   @override
+  State<JmApp> createState() => _JmAppState();
+}
+
+class _JmAppState extends State<JmApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Save pending changes before the OS may kill a backgrounded app.
+    _lifecycle = AppLifecycleListener(
+      onHide: widget.state.flush,
+      onPause: widget.state.flush,
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     return AppScope(
       state: state,
       child: ValueListenableBuilder<ThemeMode>(
@@ -37,9 +62,14 @@ class JmApp extends StatelessWidget {
             // scale (see cardBodyFor); only dense chrome like nav labels is
             // clamped locally. Beyond 2x layouts stop being designed for.
             final mq = MediaQuery.of(context);
-            return MediaQuery(
-              data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 2.0)),
-              child: child!,
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+                  .copyWith(statusBarColor: Colors.transparent),
+              child: MediaQuery(
+                data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 2.0)),
+                child: child!,
+              ),
             );
           },
           themeMode: mode,

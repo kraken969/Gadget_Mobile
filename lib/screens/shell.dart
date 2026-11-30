@@ -6,6 +6,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../typography.dart';
+import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/layout.dart';
 import 'cart.dart';
@@ -37,10 +38,6 @@ class _ShellState extends State<Shell> {
     final s = AppScope.of(context);
     final p = context.pal;
     final wide = isWide(context);
-    SystemChrome.setSystemUIOverlayStyle(
-      (p == Palette.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
-          .copyWith(statusBarColor: Colors.transparent),
-    );
 
     return ValueListenableBuilder<int>(
       valueListenable: s.tab,
@@ -60,16 +57,25 @@ class _ShellState extends State<Shell> {
           tab(4, 720, () => const ProfileScreen()),
         ]);
 
-        return Scaffold(
-          backgroundColor: p.bg,
-          body: wide
-              ? Row(children: [
-                  _Rail(index: index, onTap: (i) => s.tab.value = i),
-                  VerticalDivider(width: 1, color: p.border),
-                  Expanded(child: stack),
-                ])
-              : stack,
-          bottomNavigationBar: wide ? null : _NavBar(index: index, onTap: (i) => s.tab.value = i),
+        // Android back / browser back: other tabs return to Home first,
+        // Home lets the system handle it (leave the app).
+        return PopScope(
+          canPop: index == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) s.tab.value = 0;
+          },
+          child: Scaffold(
+            backgroundColor: p.bg,
+            body: wide
+                ? Row(children: [
+                    _Rail(index: index, onTap: (i) => s.tab.value = i),
+                    VerticalDivider(width: 1, color: p.border),
+                    Expanded(child: stack),
+                  ])
+                : stack,
+            bottomNavigationBar:
+                wide ? null : _NavBar(index: index, onTap: (i) => s.tab.value = i),
+          ),
         );
       },
     );
@@ -108,7 +114,7 @@ class _Rail extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final s = AppScope.of(context);
-    final dark = p == Palette.dark;
+    final dark = p.isDark;
     return Container(
       width: 252,
       decoration: BoxDecoration(
@@ -167,31 +173,6 @@ class _Rail extends StatelessWidget {
           ]),
         ),
       ),
-    );
-  }
-}
-
-class AppLogo extends StatelessWidget {
-  const AppLogo({super.key, required this.size});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.3),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF8B5CF6), Color(0xFF4F46E5)],
-        ),
-      ),
-      child: Text('GM',
-          style: TextStyle(
-              color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.4)),
     );
   }
 }
@@ -271,7 +252,7 @@ class _ThemeSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final s = AppScope.of(context);
-    final dark = p == Palette.dark;
+    final dark = p.isDark;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       decoration: BoxDecoration(
@@ -337,35 +318,6 @@ class _SideAccount extends StatelessWidget {
   }
 }
 
-/// Round purple avatar showing the user's initial (or a person glyph for guests).
-class UserAvatar extends StatelessWidget {
-  const UserAvatar({super.key, required this.user, this.size = 40});
-  final AppUser? user;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-        ),
-      ),
-      child: user == null
-          ? Icon(Icons.person_rounded, color: Colors.white, size: size * 0.55)
-          : Text(user!.initial,
-              style: TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.42)),
-    );
-  }
-}
-
 /// Phone navigation.
 class _NavBar extends StatelessWidget {
   const _NavBar({required this.index, required this.onTap});
@@ -380,7 +332,9 @@ class _NavBar extends StatelessWidget {
     final mq = MediaQuery.of(context);
     return MediaQuery(
       data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 1.3)),
-      child: Container(
+      child: ValueListenableBuilder<List<CartLine>>(
+      valueListenable: s.cart,
+      builder: (context, _, __) => Container(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.border)),
@@ -432,6 +386,6 @@ class _NavBar extends StatelessWidget {
           ),
         ),
       ),
-    ));
+    )));
   }
 }

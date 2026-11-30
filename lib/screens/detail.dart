@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data.dart';
 import '../models.dart';
+import '../pricing.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../typography.dart';
@@ -43,7 +44,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final wide = MediaQuery.sizeOf(context).width >= 860;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.twoPane;
     return Scaffold(
       backgroundColor: p.bg,
       body: wide ? _wide(context) : _narrow(context),
@@ -118,6 +119,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   Row(children: [
                     Pressable(
                       onTap: () => Navigator.of(context).pop(),
+                      semanticLabel: 'Back to products',
                       child: Container(
                         height: 44,
                         padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -139,8 +141,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         size: 44,
                         semanticLabel: 'Share',
                         onTap: () => _share(context)),
-                    const SizedBox(width: 10),
-                    FavoriteButton(productId: pr.id, size: 44, bordered: true),
                     const SizedBox(width: 10),
                     PopupMenuButton<int>(
                       tooltip: 'More',
@@ -370,7 +370,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           _Perk(
               icon: Icons.local_shipping_rounded,
               title: 'Free insured delivery',
-              body: 'Arrives in 2–3 business days · Express next day'),
+              body: 'Arrives in 2–3 business days · Express next day (${baht(kExpressFee)})'),
           Divider(height: 1, color: p.border, indent: 56),
           _Perk(
               icon: Icons.verified_user_rounded,
@@ -388,7 +388,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       const SizedBox(height: 22),
       Text(pr.description, style: TextStyle(color: p.muted, height: 1.55, fontSize: 15)),
       const SizedBox(height: 26),
-      const Text('Specifications', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+      Semantics(
+        header: true,
+        child: Text('Specifications', style: AppText.titleSmall.copyWith(fontSize: 19)),
+      ),
       const SizedBox(height: 12),
       Container(
         decoration: BoxDecoration(
@@ -419,8 +422,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     ]);
   }
 
+  /// Same category, same brand first, then closest in price.
+  late final List<Product> _similarList = () {
+    final list = kProducts.where((e) => e.category == pr.category && e.id != pr.id).toList()
+      ..sort((a, b) {
+        final brand = (b.brand == pr.brand ? 1 : 0).compareTo(a.brand == pr.brand ? 1 : 0);
+        if (brand != 0) return brand;
+        return (a.price - pr.price).abs().compareTo((b.price - pr.price).abs());
+      });
+    return list.take(8).toList(growable: false);
+  }();
+
   Widget _similar(BuildContext context, {double pad = 16}) {
-    final list = kProducts.where((e) => e.category == pr.category && e.id != pr.id).take(6).toList();
+    final list = _similarList;
     if (list.isEmpty) return const SizedBox.shrink();
     const w = 190.0;
     return Padding(
@@ -428,8 +442,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: pad),
-          child: const Text('You may also like',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          child: Semantics(
+            header: true,
+            child: Text('You may also like', style: AppText.titleSmall.copyWith(fontSize: 19)),
+          ),
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -538,7 +554,6 @@ class _Perk extends StatelessWidget {
             Text(body, style: TextStyle(color: p.muted, fontSize: 12.5, height: 1.3)),
           ]),
         ),
-        Icon(Icons.chevron_right_rounded, color: p.muted),
       ]),
     );
   }
@@ -557,6 +572,8 @@ class _VariantChip extends StatelessWidget {
     final sub = delta == 0 ? 'Base' : '+${baht(delta)}';
     return Pressable(
       onTap: onTap,
+      toggled: selected,
+      semanticLabel: '$label, ${delta == 0 ? 'base price' : 'plus ${baht(delta)}'}',
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         constraints: const BoxConstraints(minWidth: 96),
