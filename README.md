@@ -1,144 +1,178 @@
-# Gadget Mobile — Laptop & Phone Store (Flutter)
+<div align="center">
 
-A premium dark/light shopping app for laptops and smartphones. It runs on
-Android, Web, Windows and tablets. **It is a demo store: checkout takes no
-payment and ships nothing**, and every checkout and order screen says so.
+# Gadget Mobile
 
-## Run
+**A premium laptop and smartphone store built with Flutter: one codebase for Android, Web, Windows and tablets.**
 
-```bash
-flutter pub get
-flutter run                      # debug
-flutter run --profile            # judge performance on a real phone in profile/release
-flutter run -d chrome --release
-```
+[![Flutter](https://img.shields.io/badge/Flutter-3.27%2B-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.6%2B-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Firebase Auth](https://img.shields.io/badge/Firebase-Auth-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com/products/auth)
+[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Web%20%7C%20Windows-6D28D9)](#run-it)
+[![Live demo](https://img.shields.io/badge/demo-gadgetmobile.vercel.app-000000?logo=vercel)](https://gadgetmobile.vercel.app)
 
-Requires Flutter 3.27+ (Dart 3.6+).
+[Live demo](https://gadgetmobile.vercel.app) · [Features](#features) · [Run it](#run-it) · [Architecture](#architecture) · [Roadmap](#roadmap)
 
-## Structure
+</div>
 
-```
-lib/
-  main.dart            start-up (parallel init), theme switching, lifecycle save
-  theme.dart           Palette (dark/light), Space and Radii tokens
-  typography.dart      AppText type scale (Plus Jakarta Sans)
-  models.dart          Product, Variant, CartLine, Address, Order, OrderItem (snapshot)
-  pricing.dart         promo codes, delivery fee (display-side estimate)
-  format.dart          baht, dates, delivery estimates (plain Dart)
-  data.dart            sample catalogue, product lookup and search index, photos
-  state.dart           ValueNotifier state + per-account local persistence
-  auth.dart            Firebase Authentication wrapper (optional)
-  widgets/             product card/art, header, brand, pills, layout, shared UI
-  screens/             shell (nav), home, catalog, detail, cart, checkout,
-                       orders, addresses, profile, auth
-test/                  unit tests (pricing, formatting, cart, orders, persistence, accounts)
-                       and widget tests (boot, back navigation, wide layout)
-```
+> [!NOTE]
+> **This is a demo store.** Checkout takes no payment and ships nothing, and every checkout and order screen says so.
+> The catalogue is sample data (30 products, prices in Thai baht).
+
+<!--
+Screenshots: add images to docs/screenshots/ and uncomment.
+<p align="center">
+  <img src="docs/screenshots/home-desktop.png" width="70%" alt="Home on desktop">
+  <img src="docs/screenshots/product-phone.png" width="24%" alt="Product page on a phone">
+</p>
+-->
 
 ## Features
 
-- Home: banners, active-order tracker, featured grid, hot deals, popular,
-  brands, new arrivals, recently viewed
-- Laptops / Phones tabs with multi-word search, condition, brand, price and sort filters
-- Product detail with configurations, specs, similar products, share
-- Cart with promo codes (`GM500`, `WELCOME5`) and a 4-step checkout
-- Orders: filters, tracking timeline, cancel, buy again
-- Addresses: add / edit / delete / set default, picked at checkout
-- Wishlist (header heart on phones, side rail on wide screens)
-- Responsive: bottom bar on phones, side rail and two-pane layouts from 840 px
-- Android back from any tab returns to Home before leaving the app
+| Area | What you get |
+|---|---|
+| **Home** | Auto-sliding promo banner (pausable), order tracker, category and brand shortcuts, featured grid, hot deals, popular, new arrivals, recently viewed |
+| **Browse and search** | Laptops and Phones tabs, multi-word search ("samsung ultra"), filters for brand, condition and price, four sort orders |
+| **Product page** | Photo gallery, storage/RAM configurations with live price, specifications, delivery estimate, similar products, share |
+| **Cart** | Quantity stepper, swipe to remove with undo, promo codes (`GM500`, `WELCOME5`) with clear messages when a code doesn't apply |
+| **Checkout** | Four steps: address, delivery (standard free / express ฿150), payment, review. Guarded against double orders |
+| **Orders** | Filters, tracking timeline, cancel while processing, buy again |
+| **Account** | Email/password and Google sign-in, password reset, guest mode, address book, wishlist, dark/light theme |
+| **Responsive** | Bottom tabs on phones; on tablets and desktops a collapsible side rail (the GM logo opens it) and two-pane layouts |
+| **Accessibility** | Screen-reader labels, 48 px touch targets, keyboard focus, text scaling up to 2×, WCAG AA colours, reduced-motion support |
 
-## Data and accounts
+## Tech stack
 
-Cart, wishlist, addresses, orders and recently viewed items are saved on the
-device (`shared_preferences`, localStorage on web) **per account**: a signed-in
-user's data is stored under their uid and guests share a "guest" scope.
-Signing in or out swaps the data, so one person never sees another person's
-addresses. A guest who signs in keeps the cart and wishlist they built.
+- **Flutter / Dart**: UI for every platform from one codebase
+- **State**: Flutter's built-in `ValueNotifier`s (no state-management package)
+- **Storage**: `shared_preferences` (localStorage on web), saved **per account**
+- **Sign-in**: Firebase Authentication (optional: the app runs in guest mode without it)
+- **Sharing**: `share_plus`
+- **Hosting**: Vercel (web)
 
-Saved data that can't be read is copied to `<key>.corrupt` instead of being
-overwritten. Orders store a snapshot of each item (name, variant, price), so
-they still display after a product is removed from the catalogue.
+Only four packages are used beyond Flutter itself.
 
-## Backend status
+## Run it
 
-Firebase is used for **sign-in only** (email/password, Google, password
-reset). Without `flutterfire configure` the app runs in guest mode. Windows
-has no Firebase options and always runs in guest mode.
+**Requirements:** Flutter 3.27 or newer (Dart 3.6+).
 
-Before taking real orders, the following must move to a server (Firestore +
-Cloud Functions), because the device can't be trusted with them: prices,
-discounts, delivery fees, stock and promo-code limits. Orders should be
-created by a function that recomputes the total. User data should sit under
-`users/{uid}/…` with security rules that allow `request.auth.uid == uid` only.
-Until then `kDemoCheckout` (in `screens/checkout.dart`) stays `true`.
+```bash
+git clone https://github.com/kraken969/Gadget_Mobile.git
+cd Gadget_Mobile
+flutter pub get
+flutter run                   # pick a device: Android, Chrome or Windows
+```
 
-The Firebase API keys in `firebase_options.dart` / `google-services.json`
-identify the app and are not secrets. Restrict them by app and domain in
-Google Cloud Console and enable App Check.
+Without Firebase configured, the app starts in **guest mode** and everything except sign-in works.
 
-## Firebase Authentication setup
+### Firebase sign-in (optional)
 
-1. Create a project at https://console.firebase.google.com
-2. `dart pub global activate flutterfire_cli`
-3. From this folder: `flutterfire configure`. This overwrites `lib/firebase_options.dart`.
-4. Firebase console → Authentication → Sign-in method → enable **Email/Password** and **Google**.
-5. Android: `minSdk = 23`, and add your debug/release **SHA-1 and SHA-256** for Google sign-in.
+1. Create a project at [console.firebase.google.com](https://console.firebase.google.com).
+2. `dart pub global activate flutterfire_cli`, then run `flutterfire configure` in this folder. This rewrites `lib/firebase_options.dart`.
+3. **Authentication → Sign-in method**: enable **Email/Password** and **Google**.
+4. **Authentication → Settings → Authorized domains**: add your web address (e.g. `gadgetmobile.vercel.app`), or Google sign-in on the web fails with "domain not authorized".
+5. **Android Google sign-in**: add your debug and release **SHA-1 / SHA-256** fingerprints in the project settings.
 
-App ids: Android `com.example.gadget_mobile`, iOS `com.example.gadgetMobile`.
-After changing an id, register the app under the new id in the Firebase
-console and re-run `flutterfire configure`, so that `google-services.json`
-and `firebase_options.dart` match it. Google Play rejects `com.example.*`
-ids, so pick your own domain (e.g. `com.yourname.gadgetmobile`) before release.
+App ids are `com.example.gadget_mobile` (Android) and `com.example.gadgetMobile` (iOS). Google Play rejects `com.example.*`, so change them to your own domain before publishing, then run `flutterfire configure` again.
 
-## Product photos
+> The API keys in `firebase_options.dart` and `google-services.json` identify the app and are **not secrets**. Protect the project by restricting the keys by app/domain in Google Cloud Console and turning on App Check.
 
-1. Put images in `assets/images/` named after the product id in `lib/data.dart`:
-   `iphone-18-pro-max.webp` is the main photo; `iphone-18-pro-max-2.webp` … form a gallery.
-2. Prefer WebP, ~1200–1600 px wide, under ~300 KB: put originals in
-   `assets/images_src/` and run `python tools/optimize_images.py`.
-3. Stop and re-run the app (hot reload doesn't pick up new assets).
+## Tests
 
-Online photos: `addProductImages('hp-omnibook-5', ['https://…/a.webp']);`.
-Products without a photo use a painted illustration.
+```bash
+flutter analyze
+flutter test
+```
 
-## Release builds (small and minified)
+| Suite | Checks |
+|---|---|
+| `test/state_test.dart` | Pricing and promo rules, search, cart limits, Buy now vs cart checkout, unique order ids, saving and loading, damaged-data recovery, migration from old saves, per-account data |
+| `test/format_test.dart` | Baht formatting, dates, weekend-skipping delivery estimates |
+| `test/widget_test.dart` | App boots without Firebase, Android Back returns to Home, the side rail opens and closes from the logo |
+
+## Release builds
 
 ```bash
 ./build_release.sh
 ```
 
-- **Dart** is compiled ahead of time and tree-shaken (unused code is left
-  out). `--obfuscate` shortens names, and `--split-debug-info` keeps the
-  symbols outside the app so crash reports can still be read.
-- **Icons:** only the Material icons the app uses are bundled.
-- **Android:** R8 minifies Java/Kotlin and removes unused resources
-  (`android/app/build.gradle.kts`, `proguard-rules.pro`). `--split-per-abi`
-  makes one smaller APK per processor type; Play builds them from the app bundle.
-- **Web:** release builds minify the JavaScript.
-- **Photos:** WebP, decoded at display size.
+- **Dart**: compiled ahead of time and tree-shaken; `--obfuscate` with `--split-debug-info` (symbols kept outside the app for crash reports)
+- **Android**: R8 minification and resource shrinking (`android/app/build.gradle.kts`, `proguard-rules.pro`), one APK per processor type
+- **Web**: minified JavaScript
+- **Windows** (on a Windows PC): `flutter build windows --release --obfuscate --split-debug-info=build/debug-info/windows`
 
-The Dart source itself is kept readable: the compiler already removes
-everything that minifying the source would, so shrinking the source text by
-hand would make the app no smaller or faster.
+### Deploying the web app to Vercel
 
-## Performance notes
+`vercel.json` runs `vercel_build.sh`, which installs Flutter stable, builds the web app and serves `build/web`. Images and fonts are cached for a year; the app shell is never cached, so a new deploy shows up straight away.
 
-- Measure in **profile** mode on a real phone (`flutter run --profile`, DevTools →
-  Performance). Debug builds and `flutter run -d chrome` are much slower.
-- Fine-grained `ValueNotifier`s: a heart or cart change rebuilds only that widget.
-- Grids are `SliverGrid` builders with a fixed `mainAxisExtent`; entrance
-  animations run only for the first six cards.
-- Photos are decoded at their displayed size × device pixel ratio (rounded to
-  128 px), fade in over a fixed-size backdrop, and never shift layout.
-- The price slider filters on release, not on every drag tick. Search is
-  debounced and matches a per-product index built once.
-- Start-up runs Firebase init and the photo scan in parallel; Firebase has an
-  8-second timeout so a slow network can't hold the first frame.
+## Architecture
 
-## Typography
+```mermaid
+flowchart TD
+    S["Screens<br/>home · catalog · detail · cart · checkout · orders · addresses · profile · auth"]
+    W["Shared widgets<br/>product card · product art · header · buttons · grid"]
+    A["App state (state.dart)<br/>cart · wishlist · orders · addresses · theme"]
+    D["Data and rules<br/>models · data · pricing · format"]
+    P["Device storage<br/>shared_preferences"]
+    F["Firebase Auth<br/>optional"]
+    S --> W --> A
+    A --> D
+    A --> P
+    A --> F
+    A -. "ValueNotifier: redraws only what changed" .-> S
+```
 
-Plus Jakarta Sans (bundled, weights 400–800, SIL OFL). Use the styles in
-`lib/typography.dart` (`AppText.*`) and the tokens in `lib/theme.dart`
-(`Space`, `Radii`, `context.pal`) instead of inline values. Thai and Burmese
-fall back to the system font automatically.
+**How a tap flows:** a widget calls an `AppState` method → the rules run (stock limits, promo codes) → only the `ValueNotifier` that changed notifies → only its listeners redraw (e.g. the cart badge, not the whole page) → the change is saved 0.4 s later, and immediately when the app goes to the background.
+
+**Data safety:**
+- Storage is scoped per account (`guest.*` or `user.<uid>.*`), so signing out never leaves someone else's addresses on screen.
+- Orders keep a snapshot of each item, so they still display after a product is removed.
+- A saved value that can't be read is backed up to `<key>.corrupt` instead of being overwritten.
+
+### Project structure
+
+```
+lib/
+├── main.dart            start-up: parallel init, theme, save on background
+├── theme.dart           colour palettes (dark/light), spacing and radius tokens
+├── typography.dart      text styles (Plus Jakarta Sans)
+├── models.dart          Product, CartLine, Address, Order, OrderItem
+├── data.dart            sample catalogue, product lookup, search index, photos
+├── pricing.dart         promo codes and delivery fee
+├── format.dart          baht, dates, delivery estimates
+├── state.dart           app state and per-account saving
+├── auth.dart            Firebase sign-in wrapper with friendly errors
+├── widgets/             product card and art, header, brand, pills, layout, shared UI
+└── screens/             shell, home, catalog, detail, cart, checkout,
+                         orders, addresses, profile, auth
+test/                    unit and widget tests
+tools/optimize_images.py converts product photos to small WebP files
+```
+
+### Product photos
+
+Put images in `assets/images/`, named after the product id in `lib/data.dart`: `iphone-18-pro-max.webp` is the main photo, and `iphone-18-pro-max-2.webp`, `-3` … form a gallery. Aim for WebP, 1200–1600 px wide, under ~300 KB (`python tools/optimize_images.py` converts originals from `assets/images_src/`). Products without a photo get an illustration drawn in code.
+
+## Performance
+
+- Fine-grained `ValueNotifier`s: tapping a heart redraws only that heart
+- Lazy tabs: each tab is built the first time it's opened
+- Grids are lazily built slivers with fixed card heights (no layout jumps); only the first six cards animate in
+- Photos are decoded at their display size × screen density and cached as layers while scrolling
+- Search uses a per-product index built once and is debounced; the price slider filters when released
+- Start-up runs Firebase and the photo scan in parallel, with an 8-second Firebase time limit
+
+Measure in **profile mode on a real device**: `flutter run --profile`, then Flutter DevTools → Performance.
+
+## Roadmap
+
+- [ ] Firestore database with security rules (`users/{uid}/…`)
+- [ ] Orders created by a Cloud Function that recalculates prices, discounts and stock
+- [ ] Real payment provider (then turn off `kDemoCheckout`)
+- [ ] Product management for admins and product images in Cloud Storage
+- [ ] Order status updates and notifications
+- [ ] Wishlist and orders synced across devices
+
+## Credits
+
+- Font: [Plus Jakarta Sans](https://fonts.google.com/specimen/Plus+Jakarta+Sans), SIL Open Font License (`assets/fonts/OFL.txt`)
+- Product names belong to their respective brands; prices and stock are sample data.
