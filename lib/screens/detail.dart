@@ -215,7 +215,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   /// Straight to checkout with just this item; the cart is left untouched.
   Future<void> _buyNow(BuildContext context) async {
     final s = AppScope.of(context);
-    if (s.auth.available && s.auth.user.value == null && !s.guestCheckout) {
+    if (s.signInToOrder && s.auth.user.value == null) {
       final ok = await openAuth(context, forCheckout: true);
       if (ok != true || !context.mounted) return;
     }

@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gadget_mobile/auth.dart';
+import 'package:gadget_mobile/cloud.dart';
 import 'package:gadget_mobile/data.dart';
 import 'package:gadget_mobile/models.dart';
 import 'package:gadget_mobile/pricing.dart';
@@ -114,11 +116,11 @@ void main() {
   });
 
   group('orders', () {
-    test('cart checkout applies the code and empties the cart', () {
+    test('cart checkout applies the code and empties the cart', () async {
       final s = AppState();
       s.add(laptop, 0);
       s.applyCoupon('WELCOME5');
-      final o = s.placeOrder(address: _address, payment: 'Cash', express: true);
+      final o = await s.placeOrder(address: _address, payment: 'Cash', express: true);
       expect(o.discount, (laptop.price * 0.05).round());
       expect(o.shipping, kExpressFee);
       expect(o.total, laptop.price - o.discount + kExpressFee);
@@ -127,11 +129,11 @@ void main() {
       expect(s.coupon.value, isNull);
     });
 
-    test('Buy now ignores the cart code and leaves the cart alone', () {
+    test('Buy now ignores the cart code and leaves the cart alone', () async {
       final s = AppState();
       s.add(laptop, 0);
       s.applyCoupon('WELCOME5');
-      final o = s.placeOrder(
+      final o = await s.placeOrder(
           address: _address, payment: 'Cash', express: false, lines: [CartLine(phone, 0, 1)]);
       expect(o.discount, 0);
       expect(o.total, phone.price);
@@ -139,28 +141,66 @@ void main() {
       expect(s.coupon.value, 'WELCOME5');
     });
 
-    test('order ids are unique', () {
+    test('order ids are unique', () async {
       final s = AppState();
       final ids = <String>{};
       for (var i = 0; i < 5; i++) {
         s.add(phone, 0);
-        ids.add(s.placeOrder(address: _address, payment: 'Cash', express: false).id);
+        ids.add((await s.placeOrder(address: _address, payment: 'Cash', express: false)).id);
       }
       expect(ids.length, 5);
     });
 
     test('an empty order is refused', () {
       final s = AppState();
-      expect(() => s.placeOrder(address: _address, payment: 'Cash', express: false),
+      expect(s.placeOrder(address: _address, payment: 'Cash', express: false),
           throwsStateError);
     });
 
-    test('only processing orders can be cancelled', () {
+    test('only processing orders can be cancelled', () async {
       final s = AppState();
       s.add(phone, 0);
-      final o = s.placeOrder(address: _address, payment: 'Cash', express: false);
-      s.cancelOrder(o.id);
-      expect(s.orders.value.first.status, OrderStatus.cancelled);
+      final o = await s.placeOrder(address: _address, payment: 'Cash', express: false);
+      expect(o.tracked, isFalse, reason: 'no Firebase in tests: saved on the device');
+      await s.cancelOrder(o.id);
+      final c = s.orders.value.first;
+      expect(c.status, OrderStatus.cancelled);
+      expect(c.history.single.status, OrderStatus.cancelled);
+      expect(c.reachedAt(OrderStatus.cancelled), isNotNull);
+
+      // Already cancelled: nothing changes.
+      await s.cancelOrder(o.id);
+      expect(s.orders.value.first.history.length, 1);
+    });
+
+    test('tracking details and history survive a save', () {
+      final o = Order(
+        id: 'GM-261205-ABCDE',
+        createdAt: DateTime(2026, 12, 5, 10),
+        items: [OrderItem.fromLine(CartLine(phone, 1, 2))],
+        subtotal: phone.priceFor(1) * 2,
+        discount: 0,
+        shipping: 0,
+        status: OrderStatus.processing,
+        address: _address,
+        payment: 'Cash',
+        express: false,
+        uid: 'u1',
+        email: 'a@b.co',
+      ).withStatus(OrderStatus.shipped, at: DateTime(2026, 12, 6, 9), note: 'Handed to Kerry')
+          .copyWith(courier: 'Kerry Express', tracking: 'KEX123');
+      final back = Order.fromJson(o.toJson(), findProduct);
+      expect(back.tracked, isTrue);
+      expect(back.courier, 'Kerry Express');
+      expect(back.tracking, 'KEX123');
+      expect(back.items.single.variant, 1);
+      expect(back.reachedAt(OrderStatus.shipped), DateTime(2026, 12, 6, 9));
+      expect(back.history.single.note, 'Handed to Kerry');
+    });
+
+    test('online order numbers are readable and unambiguous', () {
+      final id = newOrderId(DateTime(2026, 12, 5), Random(1));
+      expect(id, matches(RegExp(r'^GM-261205-[A-HJ-NP-Z2-9]{5}$')));
     });
   });
 
@@ -177,7 +217,7 @@ void main() {
       s.toggleFavorite(laptop.id);
       s.saveAddress(_address);
       s.add(laptop, 0);
-      s.placeOrder(
+      await s.placeOrder(
           address: _address, payment: 'Cash', express: false, lines: [CartLine(laptop, 0, 1)]);
       await s.flush();
 
@@ -267,7 +307,7 @@ void main() {
       await s.flush();
       s.auth.user.value = const AppUser(uid: 'u2');
       expect(s.addresses.value, isEmpty);
-      expect(s.guestCheckout, isFalse);
+      expect(s.signInToOrder, isFalse, reason: 'no Firebase in tests');
     });
   });
 }

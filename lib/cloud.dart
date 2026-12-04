@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,8 @@ import 'models.dart';
 ///   products/{id}   shoppers read live ones; only admins write
 ///   banners/{id}    shoppers read live ones; only admins write
 ///   admins/{uid}    exists = that account is an admin (made in the console)
+///   orders/{id}     a signed-in shopper creates and reads their own; admins
+///                   read all and update status, courier, tracking and note
 ///
 /// Without Firebase (not configured, Windows, offline first start) the app
 /// keeps the built-in catalogue and banners, and the portal stays hidden.
@@ -36,6 +39,7 @@ class CloudStore {
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   CollectionReference<Map<String, dynamic>> get _products => _db.collection('products');
   CollectionReference<Map<String, dynamic>> get _banners => _db.collection('banners');
+  CollectionReference<Map<String, dynamic>> get _orders => _db.collection('orders');
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _productSub, _bannerSub;
   SharedPreferences? _prefs;
@@ -179,6 +183,103 @@ class CloudStore {
       _banners.doc(id).update({'active': active, 'updatedAt': FieldValue.serverTimestamp()});
 
   Future<void> deleteBanner(String id) => _banners.doc(id).delete();
+
+  // ───────────────────────── Orders ─────────────────────────
+
+  /// Saves a new order for the signed-in shopper. The server sets the time;
+  /// the rules check every price against the products collection.
+  ///
+  /// Waits for the server to accept it, so a refused order (wrong price,
+  /// product gone) is reported instead of silently failing later.
+  Future<void> placeOrder(Order o) async {
+    final m = o.toJson()
+      ..remove('id')
+      ..['createdAt'] = FieldValue.serverTimestamp()
+      ..['updatedAt'] = FieldValue.serverTimestamp()
+      ..['history'] = const <Object>[];
+    if (o.coupon == null) m.remove('coupon');
+    await _orders.doc(o.id).set(m).timeout(const Duration(seconds: 20));
+  }
+
+  /// The signed-in shopper's orders, newest first, live.
+  Stream<List<Order>> watchMyOrders(String uid) => _orders
+      .where('uid', isEqualTo: uid)
+      .snapshots()
+      .map((snap) => _sortOrders(snap.docs));
+
+  /// Every customer's orders, newest first, live. Admins only.
+  Stream<List<Order>> watchAllOrders() =>
+      _orders.snapshots().map((snap) => _sortOrders(snap.docs));
+
+  /// Shopper: cancel an order that hasn't shipped yet.
+  Future<void> cancelOrder(Order o) => _orders.doc(o.id).update({
+        'status': OrderStatus.cancelled.name,
+        'history': FieldValue.arrayUnion([
+          _eventMap(StatusEvent(OrderStatus.cancelled, DateTime.now(), note: 'Cancelled by customer')),
+        ]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  /// Admin: change an order's status and delivery details. A status change
+  /// is added to the order's history with [message] for the customer.
+  Future<void> updateOrder(
+    Order o, {
+    required OrderStatus status,
+    required String courier,
+    required String tracking,
+    required String note,
+    String message = '',
+  }) =>
+      _orders.doc(o.id).update({
+        'status': status.name,
+        'courier': courier.trim(),
+        'tracking': tracking.trim(),
+        'note': note.trim(),
+        if (status != o.status)
+          'history': FieldValue.arrayUnion([
+            _eventMap(StatusEvent(status, DateTime.now(), note: message.trim())),
+          ]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  Map<String, Object?> _eventMap(StatusEvent e) => {
+        'status': e.status.name,
+        'at': Timestamp.fromDate(e.at),
+        if (e.note.isNotEmpty) 'note': e.note,
+      };
+
+  List<Order> _sortOrders(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    final list = <Order>[];
+    for (final d in docs) {
+      try {
+        // Timestamps become DateTimes so Order.fromJson reads both stores.
+        final m = _plain(d.data()) as Map<String, dynamic>;
+        list.add(Order.fromJson({...m, 'id': d.id}, findProduct));
+      } catch (e) {
+        debugPrint('Skipped unreadable order ${d.id}: $e');
+      }
+    }
+    return list..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  static Object? _plain(Object? v) => switch (v) {
+        Timestamp t => t.toDate(),
+        Map m => <String, dynamic>{for (final e in m.entries) '${e.key}': _plain(e.value)},
+        List l => [for (final x in l) _plain(x)],
+        _ => v,
+      };
+}
+
+/// Order number that is hard to guess and safe to show: "GM-261205-7KQ4P".
+/// No 0/O or 1/I so it can be read out over the phone.
+String newOrderId([DateTime? now, math.Random? rng]) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  final r = rng ?? math.Random.secure();
+  final d = now ?? DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final code = String.fromCharCodes(
+      List.generate(5, (_) => chars.codeUnitAt(r.nextInt(chars.length))));
+  return 'GM-${two(d.year % 100)}${two(d.month)}${two(d.day)}-$code';
 }
 
 /// Lower-case, dash-separated id from a product name: "Galaxy S26 Ultra" →

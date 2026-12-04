@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../state.dart';
@@ -265,9 +266,17 @@ class OrderDetailScreen extends StatelessWidget {
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                         children: [
-                          const _DemoNote(),
+                          _DemoNote(tracked: o.tracked),
                           const SizedBox(height: 14),
                           _TimelineCard(order: o),
+                          if (o.courier.isNotEmpty || o.tracking.isNotEmpty || o.note.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _ShipmentCard(order: o),
+                          ],
+                          if (o.history.any((e) => e.note.isNotEmpty)) ...[
+                            const SizedBox(height: 14),
+                            _UpdatesCard(order: o),
+                          ],
                           const SizedBox(height: 14),
                           _ItemsCard(order: o),
                           const SizedBox(height: 14),
@@ -355,9 +364,12 @@ class OrderDetailScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) {
-      s.cancelOrder(o.id);
+    if (ok != true) return;
+    try {
+      await s.cancelOrder(o.id);
       if (context.mounted) toast(context, 'Order cancelled', icon: Icons.cancel_rounded);
+    } on OrderException catch (e) {
+      if (context.mounted) toast(context, e.message, icon: Icons.error_outline_rounded);
     }
   }
 }
@@ -375,7 +387,11 @@ class _TimelineCard extends StatelessWidget {
           Icon(Icons.cancel_rounded, color: p.dangerText, size: 30),
           const SizedBox(width: 12),
           Expanded(
-            child: Text('This order was cancelled.',
+            child: Text(
+                switch (order.reachedAt(OrderStatus.cancelled)) {
+                  final at? => 'This order was cancelled on ${fmtDateTime(at)}.',
+                  null => 'This order was cancelled.',
+                },
                 style: TextStyle(color: p.muted, height: 1.4)),
           ),
         ]),
@@ -386,17 +402,26 @@ class _TimelineCard extends StatelessWidget {
       OrderStatus.shipped => 2,
       _ => 4, // delivered: every step is done
     };
+    final shippedAt = order.reachedAt(OrderStatus.shipped);
+    final deliveredAt = order.reachedAt(OrderStatus.delivered);
     final steps = [
-      ('Order placed', fmtDate(order.createdAt)),
+      ('Order placed', order.tracked ? fmtDateTime(order.createdAt) : fmtDate(order.createdAt)),
       ('Processing', 'We are preparing your device'),
-      ('Shipped', 'On its way to you'),
+      (
+        'Shipped',
+        shippedAt != null
+            ? [fmtDateTime(shippedAt), if (order.courier.isNotEmpty) order.courier].join(' · ')
+            : 'On its way to you'
+      ),
       (
         'Delivered',
-        order.status == OrderStatus.delivered
-            ? 'Delivered successfully'
-            : order.overdueAt(DateTime.now())
-                ? 'Was estimated for ${fmtDate(order.eta)}'
-                : 'Estimated ${fmtDate(order.eta)}'
+        deliveredAt != null
+            ? fmtDateTime(deliveredAt)
+            : order.status == OrderStatus.delivered
+                ? 'Delivered successfully'
+                : order.overdueAt(DateTime.now())
+                    ? 'Was estimated for ${fmtDate(order.eta)}'
+                    : 'Estimated ${fmtDate(order.eta)}'
       ),
     ];
     return SurfaceCard(
@@ -552,7 +577,8 @@ class OrderItemThumb extends StatelessWidget {
 
 /// Explains, on every order page, what this demo store does and doesn't do.
 class _DemoNote extends StatelessWidget {
-  const _DemoNote();
+  const _DemoNote({required this.tracked});
+  final bool tracked;
 
   @override
   Widget build(BuildContext context) {
@@ -569,10 +595,101 @@ class _DemoNote extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'Demo store: no payment was taken and order status is not updated automatically.',
+            tracked
+                ? 'Demo store: no payment was taken. Updates from the store appear here as soon as they are made.'
+                : 'Demo store: no payment was taken. This order is saved on this device only, so its status is not updated.',
             style: AppText.caption.copyWith(color: p.muted),
           ),
         ),
+      ]),
+    );
+  }
+}
+
+/// Courier, tracking number and the store's note, as set in the admin portal.
+class _ShipmentCard extends StatelessWidget {
+  const _ShipmentCard({required this.order});
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SurfaceCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.local_shipping_rounded, color: p.accent),
+          const SizedBox(width: 12),
+          Text('Shipment',
+              style: TextStyle(color: p.muted, fontSize: 12.5, fontWeight: FontWeight.w700)),
+        ]),
+        if (order.courier.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(order.courier, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ],
+        if (order.tracking.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: SelectableText(order.tracking,
+                  style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+            ),
+            RoundIconButton(
+              icon: Icons.copy_rounded,
+              size: 36,
+              semanticLabel: 'Copy tracking number',
+              onTap: () async {
+                await Clipboard.setData(ClipboardData(text: order.tracking));
+                if (context.mounted) {
+                  toast(context, 'Tracking number copied', icon: Icons.check_rounded);
+                }
+              },
+            ),
+          ]),
+        ],
+        if (order.note.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: p.surface2,
+              borderRadius: BorderRadius.circular(Radii.md),
+            ),
+            child: Text(order.note, style: const TextStyle(height: 1.4)),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Status changes that came with a message, newest first.
+class _UpdatesCard extends StatelessWidget {
+  const _UpdatesCard({required this.order});
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final events = order.history.where((e) => e.note.isNotEmpty).toList().reversed.toList();
+    return SurfaceCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Updates', style: TextStyle(color: p.muted, fontSize: 12.5, fontWeight: FontWeight.w700)),
+        for (final e in events) ...[
+          const SizedBox(height: 12),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(e.status.icon, size: 18, color: e.status.colorOf(p)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.note, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.35)),
+                const SizedBox(height: 2),
+                Text('${e.status.label} · ${fmtDateTime(e.at)}',
+                    style: TextStyle(color: p.muted, fontSize: 12)),
+              ]),
+            ),
+          ]),
+        ],
       ]),
     );
   }

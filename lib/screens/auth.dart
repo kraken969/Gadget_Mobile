@@ -134,11 +134,6 @@ class _AuthScreenState extends State<AuthScreen> {
     if (r.ok) toast(context, 'Reset link sent to $email', icon: Icons.mark_email_read_rounded);
   }
 
-  void _guest() {
-    AppScope.of(context).guestCheckout = true;
-    Navigator.of(context).pop(true);
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -231,7 +226,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 6),
                         Text(
                           widget.forCheckout
-                              ? 'Sign in to place your order and track it later.'
+                              ? 'Orders are linked to your account so you can track '
+                                  'delivery. Your cart comes with you.'
                               : (_signUp
                                   ? 'Track orders, save your wishlist and check out faster.'
                                   : 'Sign in to see your orders and wishlist.'),
@@ -352,13 +348,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 14),
                   Center(
                     child: Pressable(
-                      onTap: widget.forCheckout
-                          ? _guest
-                          : () => Navigator.of(context).pop(false),
+                      onTap: () => Navigator.of(context).pop(false),
                       child: Padding(
                         padding: const EdgeInsets.all(10),
                         child: Text(
-                          widget.forCheckout ? 'Continue as guest' : 'Maybe later',
+                          widget.forCheckout ? 'Keep browsing' : 'Maybe later',
                           style: TextStyle(color: p.muted, fontWeight: FontWeight.w700),
                         ),
                       ),

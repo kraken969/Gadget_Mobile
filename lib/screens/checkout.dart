@@ -9,6 +9,7 @@ import '../widgets/common.dart';
 import '../widgets/layout.dart';
 import '../widgets/product_art.dart';
 import 'addresses.dart';
+import 'auth.dart';
 import 'orders.dart';
 
 /// True while no real payment provider is connected. Every checkout and
@@ -74,19 +75,31 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     });
   }
 
-  void _place(AppState s) {
-    // One order per tap, even if the button is hit twice during the transition.
+  Future<void> _place(AppState s) async {
+    // One order per tap, even if the button is hit twice while saving.
     if (_placing) return;
-    _placing = true;
-    final order = s.placeOrder(
-      address: _address!,
-      payment: _methods[_method].$2,
-      express: _express,
-      lines: widget.buyNow == null ? null : [widget.buyNow!],
-    );
-    s.lastPaymentMethod = _method;
-    Navigator.of(context).pushReplacement(
-        constrainedRoute<void>(OrderSuccessScreen(order: order), maxWidth: 560));
+    if (s.signInToOrder && s.auth.user.value == null) {
+      // Signed out in another tab/window since checkout opened.
+      final ok = await openAuth(context, forCheckout: true);
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _placing = true);
+    try {
+      final order = await s.placeOrder(
+        address: _address!,
+        payment: _methods[_method].$2,
+        express: _express,
+        lines: widget.buyNow == null ? null : [widget.buyNow!],
+      );
+      s.lastPaymentMethod = _method;
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+          constrainedRoute<void>(OrderSuccessScreen(order: order), maxWidth: 560));
+    } on OrderException catch (e) {
+      if (!mounted) return;
+      setState(() => _placing = false);
+      toast(context, e.message, icon: Icons.error_outline_rounded);
+    }
   }
 
   @override
@@ -185,7 +198,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             final summary = OrderSummary(subtotal: sub, discount: disc, shipping: ship);
 
             Widget payButton() => PrimaryButton(
-                  label: 'Place order · ${baht(total)}',
+                  label: _placing ? 'Placing order…' : 'Place order · ${baht(total)}',
                   icon: kDemoCheckout ? Icons.science_outlined : Icons.lock_rounded,
                   height: 54,
                   onTap: canPay && !_placing ? () => _place(s) : null,

@@ -38,9 +38,10 @@ class AppState {
   final recent = ValueNotifier<List<String>>(const []);
   final AuthService auth;
 
-  /// Set when the shopper chooses "Continue as guest" at checkout.
-  /// Reset whenever the signed-in account changes.
-  bool guestCheckout = false;
+  /// True when orders must be placed from an account: with Firebase every
+  /// order is saved online so the store can track it. Guests can still
+  /// browse, keep a cart and save favourites.
+  bool get signInToOrder => auth.available;
 
   int _lastPaymentMethod = 0;
 
@@ -93,6 +94,7 @@ class AppState {
     _uid = auth.user.value?.uid;
     _scope = _scopeFor(_uid);
     _restore();
+    _followOrders();
 
     themeMode.addListener(_saveTheme);
     railExpanded.addListener(_saveRail);
@@ -130,6 +132,7 @@ class AppState {
 
   void dispose() {
     _saveTimer?.cancel();
+    _orderSub?.cancel();
     auth.user.removeListener(_onUserChanged);
     themeMode.removeListener(_saveTheme);
     railExpanded.removeListener(_saveRail);
@@ -268,8 +271,8 @@ class AppState {
 
     _uid = uid;
     _scope = _scopeFor(uid);
-    guestCheckout = false;
     _restore();
+    _followOrders();
 
     for (final l in carryCart) {
       add(l.product, l.variant, qty: l.qty);
@@ -445,23 +448,60 @@ class AppState {
   int checkoutDiscount(int subtotal, {required bool fromCart}) =>
       fromCart ? discountFor(coupon.value, subtotal) : 0;
 
+  StreamSubscription<List<Order>>? _orderSub;
+
+  /// Signed in with Firebase: orders come live from Firestore, so status,
+  /// courier and tracking changes made in the admin portal show up straight
+  /// away. Orders made earlier without Firebase (no uid) are kept alongside.
+  void _followOrders() {
+    _orderSub?.cancel();
+    _orderSub = null;
+    final uid = _uid;
+    if (uid == null || !cloud.available) return;
+    _orderSub = cloud.watchMyOrders(uid).listen(
+      (list) {
+        if (_uid != uid) return; // account changed while this was in flight
+        orders.value = [...list, ...orders.value.where((o) => !o.tracked)];
+      },
+      onError: (Object e) => debugPrint('Orders unavailable: $e'),
+    );
+  }
+
   /// Places an order for the cart, or for just [lines] ("Buy now") — in that
   /// case the cart and its promo code are left untouched.
   ///
-  /// Demo only: no payment is taken and nothing is sent to a server.
-  Order placeOrder({
+  /// With Firebase the order is saved to Firestore under the signed-in
+  /// account (required) and this waits until the server accepts it; it
+  /// throws [OrderException] with a message to show if it can't.
+  /// Without Firebase it is kept on this device only.
+  ///
+  /// Demo only: no payment is taken.
+  Future<Order> placeOrder({
     required Address address,
     required String payment,
     required bool express,
     List<CartLine>? lines,
-  }) {
+  }) async {
     final fromCart = lines == null;
     final src = lines ?? cart.value;
     if (src.isEmpty) throw StateError('Cannot place an empty order');
+    final user = auth.user.value;
+    final online = cloud.available;
+    if (online && user == null) {
+      throw const OrderException('Please sign in to place your order.');
+    }
+    if (online && src.length > kMaxOrderLines) {
+      throw const OrderException('An order can have up to $kMaxOrderLines different items. '
+          'Remove a few and order them separately.');
+    }
+    if (online && !catalog.fromCloud) {
+      throw const OrderException(
+          'Ordering opens once the store\'s products are set up in the admin portal.');
+    }
     final sub = src.fold<int>(0, (t, l) => t + l.total);
     final disc = checkoutDiscount(sub, fromCart: fromCart);
     final order = Order(
-      id: _nextOrderId(),
+      id: online ? newOrderId() : _nextOrderId(),
       createdAt: DateTime.now(),
       items: [for (final l in src) OrderItem.fromLine(l)],
       subtotal: sub,
@@ -472,8 +512,30 @@ class AppState {
       payment: payment,
       express: express,
       coupon: disc > 0 ? coupon.value : null,
+      uid: online ? user!.uid : null,
+      email: online ? (user!.email ?? '') : '',
     );
-    orders.value = [order, ...orders.value];
+    if (online) {
+      try {
+        await cloud.placeOrder(order);
+      } on TimeoutException {
+        throw const OrderException('The store didn\'t answer in time. It may still go through: '
+            'check My orders before trying again.');
+      } catch (e) {
+        debugPrint('Order refused: $e');
+        final refused = e.toString().contains('permission-denied');
+        throw OrderException(refused
+            ? 'The store refused this order. Prices or stock may have just changed: '
+                'refresh your cart and try again.'
+            : 'Couldn\'t place the order. Check your connection and try again.');
+      }
+      // The live list may already hold it; add it now in case it doesn't.
+      if (!orders.value.any((o) => o.id == order.id)) {
+        orders.value = [order, ...orders.value];
+      }
+    } else {
+      orders.value = [order, ...orders.value];
+    }
     if (fromCart) clearCart();
     return order;
   }
@@ -486,13 +548,28 @@ class AppState {
     return id;
   }
 
-  void cancelOrder(String id) => orders.value = [
-        for (final o in orders.value)
-          if (o.id == id && o.status == OrderStatus.processing)
-            o.withStatus(OrderStatus.cancelled)
-          else
-            o,
-      ];
+  /// Cancels an order that hasn't shipped. Tracked orders are cancelled in
+  /// Firestore (the live list then updates); throws [OrderException] on failure.
+  Future<void> cancelOrder(String id) async {
+    final o = orders.value.where((x) => x.id == id).firstOrNull;
+    if (o == null || o.status != OrderStatus.processing) return;
+    if (o.tracked && cloud.available) {
+      try {
+        await cloud.cancelOrder(o);
+      } catch (e) {
+        debugPrint('Cancel refused: $e');
+        throw const OrderException(
+            'Couldn\'t cancel. The store may have already shipped it.');
+      }
+    }
+    orders.value = [
+      for (final x in orders.value)
+        if (x.id == id && x.status == OrderStatus.processing)
+          x.withStatus(OrderStatus.cancelled, note: 'Cancelled by customer')
+        else
+          x,
+    ];
+  }
 
   /// Adds the order's items back to the cart. Returns how many lines could be
   /// added (products that were removed or sold out are skipped).
@@ -518,4 +595,17 @@ class AppScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppScope old) => false;
+}
+
+/// Most different products (cart lines) in one online order. The Firestore
+/// rules check each line's price and can look up at most 10 products.
+const int kMaxOrderLines = 10;
+
+/// A problem placing or changing an order, with a message for the shopper.
+class OrderException implements Exception {
+  const OrderException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
 }

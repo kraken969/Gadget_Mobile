@@ -14,6 +14,7 @@ import '../../widgets/layout.dart';
 import '../../widgets/pills.dart';
 import '../../widgets/product_art.dart';
 import 'banner_editor.dart';
+import 'order_manager.dart';
 import 'product_editor.dart';
 
 /// Opens the admin portal (shown in Profile only to admins).
@@ -78,14 +79,17 @@ class _AdminPortalState extends State<AdminPortal> {
   late final CloudStore _cloud = AppScope.of(context).cloud;
   StreamSubscription<List<Product>>? _productSub;
   StreamSubscription<List<HeroBanner>>? _bannerSub;
+  StreamSubscription<List<Order>>? _orderSub;
 
   /// Null while loading.
   List<Product>? _products;
   List<HeroBanner>? _banners;
+  List<Order>? _orders;
   String? _error;
 
-  int _tab = 0; // 0 overview, 1 products, 2 banners
+  int _tab = 0; // 0 overview, 1 orders, 2 products, 3 banners
   int _filter = 0;
+  int _orderFilter = 0;
   final _search = TextEditingController();
   bool _importing = false;
 
@@ -106,12 +110,20 @@ class _AdminPortalState extends State<AdminPortal> {
       (list) => setState(() => _banners = list),
       onError: (Object e) => setState(() => _error = adminError(e)),
     );
+    _orderSub = _cloud.watchAllOrders().listen(
+      (list) => setState(() => _orders = list),
+      onError: (Object e) => setState(() {
+        _orders = const [];
+        _error = adminError(e);
+      }),
+    );
   }
 
   @override
   void dispose() {
     _productSub?.cancel();
     _bannerSub?.cancel();
+    _orderSub?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -192,7 +204,15 @@ class _AdminPortalState extends State<AdminPortal> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ChipRow(
-                  labels: const ['Overview', 'Products', 'Banners'],
+                  labels: [
+                    'Overview',
+                    switch (_orders?.where((o) => o.status == OrderStatus.processing).length ?? 0) {
+                      0 => 'Orders',
+                      final n => 'Orders ($n to ship)',
+                    },
+                    'Products',
+                    'Banners',
+                  ],
                   selected: _tab,
                   onSelect: (i) => setState(() => _tab = i),
                 ),
@@ -205,7 +225,12 @@ class _AdminPortalState extends State<AdminPortal> {
               Expanded(
                 child: switch (_tab) {
                   0 => _overview(context),
-                  1 => _productsTab(context),
+                  1 => AdminOrdersTab(
+                      orders: _orders,
+                      filter: _orderFilter,
+                      onFilter: (i) => setState(() => _orderFilter = i),
+                    ),
+                  2 => _productsTab(context),
                   _ => _bannersTab(context),
                 },
               ),
@@ -231,11 +256,38 @@ class _AdminPortalState extends State<AdminPortal> {
     final units = list.where((x) => x.active).fold<int>(0, (t, x) => t + x.stock);
 
     void show(int filter) => setState(() {
-          _tab = 1;
+          _tab = 2;
           _filter = filter;
         });
+    void showOrders(OrderStatus s) => setState(() {
+          _tab = 1;
+          _orderFilter = s.index + 1;
+        });
+    final orders = _orders ?? const <Order>[];
+    int orderCount(OrderStatus s) => orders.where((o) => o.status == s).length;
+    final overdue = orders.where((o) => o.overdueAt(DateTime.now())).toList();
 
     return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
+      const SectionHeader(title: 'Orders'),
+      const SizedBox(height: 12),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        _StatCard(label: 'To ship', value: '${orderCount(OrderStatus.processing)}', icon: Icons.inventory_2_rounded, color: p.warningText, onTap: () => showOrders(OrderStatus.processing)),
+        _StatCard(label: 'In transit', value: '${orderCount(OrderStatus.shipped)}', icon: Icons.local_shipping_rounded, color: p.infoText, onTap: () => showOrders(OrderStatus.shipped)),
+        _StatCard(label: 'Delivered', value: '${orderCount(OrderStatus.delivered)}', icon: Icons.check_circle_rounded, color: p.successText, onTap: () => showOrders(OrderStatus.delivered)),
+        _StatCard(label: 'Cancelled', value: '${orderCount(OrderStatus.cancelled)}', icon: Icons.cancel_rounded, color: p.dangerText, onTap: () => showOrders(OrderStatus.cancelled)),
+      ]),
+      if (overdue.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        _Notice(
+          text: '${overdue.length} active order${overdue.length == 1 ? ' is' : 's are'} past the '
+              'estimated delivery date: ${overdue.take(3).map((o) => o.id).join(', ')}'
+              '${overdue.length > 3 ? '…' : ''}',
+          color: p.dangerText,
+        ),
+      ],
+      const SizedBox(height: 24),
+      const SectionHeader(title: 'Products'),
+      const SizedBox(height: 12),
       Wrap(spacing: 12, runSpacing: 12, children: [
         _StatCard(label: 'Products', value: '${list.length}', icon: Icons.inventory_2_outlined, color: p.accent, onTap: () => show(0)),
         _StatCard(label: 'Live', value: '$live', icon: Icons.visibility_outlined, color: p.successText, onTap: () => show(1)),
@@ -276,7 +328,8 @@ class _AdminPortalState extends State<AdminPortal> {
         icon: Icons.cloud_upload_outlined,
         title: 'No products in Firebase yet',
         body: 'Shoppers see the 30 built-in products. Import them to manage '
-            'stock, prices and visibility from here, then add your own.',
+            'stock, prices and visibility from here, then add your own. '
+            'Customers can place orders once products are in Firebase.',
         action: PrimaryButton(
           label: 'Import built-in products',
           icon: Icons.download_rounded,

@@ -31,8 +31,9 @@ class CartScreen extends StatelessWidget {
             final disc = s.discount;
 
             Future<void> checkout() async {
-              // Only gate on sign-in when Firebase is configured.
-              if (s.auth.available && s.auth.user.value == null && !s.guestCheckout) {
+              // With Firebase every order belongs to an account, so the store
+              // can track it. Guests sign in here and keep their cart.
+              if (s.signInToOrder && s.auth.user.value == null) {
                 final ok = await openAuth(context, forCheckout: true);
                 if (ok != true || !context.mounted) return;
               }

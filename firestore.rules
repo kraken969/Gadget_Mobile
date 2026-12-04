@@ -47,6 +47,105 @@ service cloud.firestore {
         && b.order is int;
     }
 
+    // ───────────── Orders ─────────────
+    // A shopper's order is checked here, not trusted from the app: every
+    // line's price must match the products collection, the totals must add
+    // up, and the promo code must give exactly its discount.
+
+    function orderItemOk(it) {
+      let p = get(/databases/$(database)/documents/products/$(it.product)).data;
+      return it.keys().hasOnly(['product', 'name', 'variant', 'v', 'unit', 'qty'])
+        && it.qty is int && it.qty >= 1 && it.qty <= 99 && it.qty <= p.stock
+        && it.v is int && it.v >= 0 && it.v < p.variants.size()
+        && p.active == true
+        && it.unit == p.price + p.variants[it.v].delta
+        && shortText(it.name, 140) && shortText(it.variant, 60);
+    }
+
+    // Rules have no loops, so the (at most 10) lines are checked one by one.
+    function lineOk(items, i) {
+      return items.size() <= i || orderItemOk(items[i]);
+    }
+
+    function lineTotal(items, i) {
+      return items.size() > i ? items[i].unit * items[i].qty : 0;
+    }
+
+    function itemsTotal(items) {
+      return lineTotal(items, 0) + lineTotal(items, 1) + lineTotal(items, 2)
+        + lineTotal(items, 3) + lineTotal(items, 4) + lineTotal(items, 5)
+        + lineTotal(items, 6) + lineTotal(items, 7) + lineTotal(items, 8)
+        + lineTotal(items, 9);
+    }
+
+    // Same codes as lib/pricing.dart (kCoupons).
+    function discountOk(o) {
+      return (!('coupon' in o) && o.discount == 0)
+        || (('coupon' in o) && o.coupon == 'GM500'
+            && o.subtotal >= 10000 && o.discount == 500)
+        || (('coupon' in o) && o.coupon == 'WELCOME5'
+            && o.discount == math.min(3000, math.round(o.subtotal * 5 / 100.0)));
+    }
+
+    function validNewOrder(o) {
+      let items = o.items;
+      return o.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt', 'items',
+            'subtotal', 'discount', 'shipping', 'status', 'address', 'payment',
+            'express', 'coupon', 'courier', 'tracking', 'note', 'history'])
+        && o.keys().hasAll(['uid', 'createdAt', 'items', 'subtotal', 'discount',
+            'shipping', 'status', 'address', 'payment', 'express'])
+        && o.uid == request.auth.uid
+        && (!('email' in o) || shortText(o.email, 200))
+        && o.createdAt == request.time
+        && o.updatedAt == request.time
+        && o.status == 'processing'
+        && o.courier == '' && o.tracking == '' && o.note == ''
+        && o.history == []
+        && shortText(o.payment, 60)
+        && o.express is bool
+        && o.shipping == (o.express ? 150 : 0)
+        && o.address is map
+        && o.address.keys().hasAll(['name', 'phone', 'line', 'district', 'province', 'postcode'])
+        && shortText(o.address.name, 80) && shortText(o.address.phone, 30)
+        && shortText(o.address.line, 200)
+        && items is list && items.size() >= 1 && items.size() <= 10
+        && lineOk(items, 0) && lineOk(items, 1) && lineOk(items, 2)
+        && lineOk(items, 3) && lineOk(items, 4) && lineOk(items, 5)
+        && lineOk(items, 6) && lineOk(items, 7) && lineOk(items, 8)
+        && lineOk(items, 9)
+        && o.subtotal == itemsTotal(items)
+        && discountOk(o);
+    }
+
+    // The store moves an order along and fills in the shipment details.
+    // Nothing else about the order (items, prices, address) can change.
+    function adminOrderUpdate() {
+      let d = request.resource.data;
+      return isAdmin()
+        && d.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'courier', 'tracking', 'note', 'history', 'updatedAt'])
+        && d.status in ['processing', 'shipped', 'delivered', 'cancelled']
+        && shortText(d.courier, 60) && shortText(d.tracking, 60)
+        && shortText(d.note, 500)
+        && d.history is list && d.history.size() <= 50
+        && d.updatedAt == request.time;
+    }
+
+    // A customer may cancel their own order until it ships, and that is all.
+    function ownerCancel() {
+      let d = request.resource.data;
+      let before = resource.data.history;
+      return signedIn()
+        && resource.data.uid == request.auth.uid
+        && resource.data.status == 'processing'
+        && d.status == 'cancelled'
+        && d.diff(resource.data).affectedKeys().hasOnly(['status', 'history', 'updatedAt'])
+        && d.history.size() == before.size() + 1
+        && d.history[0:before.size()] == before
+        && d.history[before.size()].status == 'cancelled'
+        && d.updatedAt == request.time;
+    }
+
     // Shoppers read live products; admins read everything and make changes.
     match /products/{id} {
       allow read: if resource.data.active == true || isAdmin();
@@ -59,6 +158,19 @@ service cloud.firestore {
       allow read: if resource.data.active == true || isAdmin();
       allow create, update: if isAdmin() && validBanner(request.resource.data);
       allow delete: if isAdmin();
+    }
+
+    // Orders: shoppers create and read their own; admins read all and update
+    // the tracking details. Orders are never deleted, so history is kept.
+    // Order numbers look like GM-261205-7KQ4P (see newOrderId in cloud.dart).
+    match /orders/{id} {
+      allow read: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && id.matches('GM-[0-9]{6}-[A-Z0-9]{5}')
+        && validNewOrder(request.resource.data);
+      allow update: if adminOrderUpdate() || ownerCancel();
+      allow delete: if false;
     }
 
     // Each person may check only whether they themselves are an admin.

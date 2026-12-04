@@ -324,6 +324,7 @@ class OrderItem {
     required this.variantLabel,
     required this.unit,
     required this.qty,
+    this.variant = 0,
     this.product,
   });
 
@@ -331,6 +332,7 @@ class OrderItem {
         productId: l.product.id,
         name: l.product.title,
         variantLabel: l.product.variants[l.variant].label,
+        variant: l.variant,
         unit: l.unit,
         qty: l.qty,
         product: l.product,
@@ -338,6 +340,10 @@ class OrderItem {
 
   final String productId, name, variantLabel;
   final int unit, qty;
+
+  /// Index into the product's variants; the security rules use it to check
+  /// [unit] against the stored price.
+  final int variant;
   final Product? product;
 
   int get total => unit * qty;
@@ -346,6 +352,7 @@ class OrderItem {
         'product': productId,
         'name': name,
         'variant': variantLabel,
+        'v': variant,
         'unit': unit,
         'qty': qty,
       };
@@ -359,12 +366,49 @@ class OrderItem {
       // Older saves had no name: fall back to the live product, then the id.
       name: j['name'] as String? ?? live?.title ?? id,
       variantLabel: j['variant'] as String? ?? '',
+      variant: (j['v'] as num?)?.toInt() ?? 0,
       unit: (j['unit'] as num).toInt(),
       qty: (j['qty'] as num).toInt(),
       product: live,
     );
   }
 }
+
+/// A status change on an order: when it happened and an optional message
+/// for the customer ("Handed to Kerry Express").
+class StatusEvent {
+  const StatusEvent(this.status, this.at, {this.note = ''});
+
+  final OrderStatus status;
+  final DateTime at;
+  final String note;
+
+  Map<String, Object?> toJson() => {
+        'status': status.name,
+        'at': at.toIso8601String(),
+        if (note.isNotEmpty) 'note': note,
+      };
+
+  static StatusEvent? tryFromJson(Object? j) {
+    if (j is! Map) return null;
+    final st = orderStatusFrom(j['status']);
+    final at = readDate(j['at']);
+    if (st == null || at == null) return null;
+    return StatusEvent(st, at, note: j['note'] as String? ?? '');
+  }
+}
+
+OrderStatus? orderStatusFrom(Object? name) =>
+    OrderStatus.values.where((x) => x.name == name).firstOrNull;
+
+/// A date saved as text (on the device) or a DateTime (converted from a
+/// Firestore Timestamp by cloud.dart). Null when missing or unreadable.
+DateTime? readDate(Object? v) => switch (v) {
+      DateTime d => d,
+      String t => DateTime.tryParse(t),
+      num ms => DateTime.fromMillisecondsSinceEpoch(ms.toInt()),
+      _ => null,
+    };
 
 class Order {
   const Order({
@@ -379,6 +423,12 @@ class Order {
     required this.payment,
     required this.express,
     this.coupon,
+    this.uid,
+    this.email = '',
+    this.courier = '',
+    this.tracking = '',
+    this.note = '',
+    this.history = const [],
   });
 
   final String id, payment;
@@ -390,6 +440,20 @@ class Order {
   final bool express;
   final String? coupon;
 
+  /// Account that placed the order. Null = saved on this device only (made
+  /// without Firebase), so nobody else can see or update it.
+  final String? uid;
+  final String email;
+
+  /// Filled in by the store in the admin portal.
+  final String courier, tracking, note;
+
+  /// Status changes after the order was placed, oldest first.
+  final List<StatusEvent> history;
+
+  /// True when the order lives in Firestore and the store can update it.
+  bool get tracked => uid != null;
+
   int get total => subtotal - discount + shipping;
   int get itemCount => items.fold(0, (s, i) => s + i.qty);
   bool get isActive => status == OrderStatus.processing || status == OrderStatus.shipped;
@@ -397,6 +461,10 @@ class Order {
 
   /// Active order whose estimated date has gone by without a status update.
   bool overdueAt(DateTime now) => isActive && now.isAfter(eta);
+
+  /// When the order first reached [s], or null if it hasn't.
+  DateTime? reachedAt(OrderStatus s) =>
+      history.where((e) => e.status == s).firstOrNull?.at;
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -410,37 +478,69 @@ class Order {
         'payment': payment,
         'express': express,
         if (coupon != null) 'coupon': coupon,
+        if (uid != null) 'uid': uid,
+        if (email.isNotEmpty) 'email': email,
+        'courier': courier,
+        'tracking': tracking,
+        'note': note,
+        'history': [for (final e in history) e.toJson()],
       };
 
   factory Order.fromJson(Map<String, dynamic> j, Product? Function(String id) lookup) => Order(
         id: j['id'] as String,
-        createdAt: DateTime.parse(j['createdAt'] as String),
+        // A just-placed cloud order has no server time yet: show "now".
+        createdAt: readDate(j['createdAt']) ?? DateTime.now(),
         items: [
-          for (final i in (j['items'] as List).cast<Map<String, dynamic>>())
-            OrderItem.fromJson(i, lookup),
+          for (final i in (j['items'] as List).cast<Map>())
+            OrderItem.fromJson(i.cast<String, dynamic>(), lookup),
         ],
         subtotal: (j['subtotal'] as num).toInt(),
         discount: (j['discount'] as num).toInt(),
         shipping: (j['shipping'] as num).toInt(),
-        status: OrderStatus.values.firstWhere((x) => x.name == j['status'],
-            orElse: () => OrderStatus.processing),
+        status: orderStatusFrom(j['status']) ?? OrderStatus.processing,
         address: Address.fromJson((j['address'] as Map).cast<String, dynamic>()),
         payment: j['payment'] as String,
         express: j['express'] as bool? ?? false,
         coupon: j['coupon'] as String?,
+        uid: j['uid'] as String?,
+        email: j['email'] as String? ?? '',
+        courier: j['courier'] as String? ?? '',
+        tracking: j['tracking'] as String? ?? '',
+        note: j['note'] as String? ?? '',
+        history: [
+          for (final e in (j['history'] as List?) ?? const []) StatusEvent.tryFromJson(e),
+        ].whereType<StatusEvent>().toList(),
       );
 
-  Order withStatus(OrderStatus s) => Order(
+  Order copyWith({
+    OrderStatus? status,
+    String? courier,
+    String? tracking,
+    String? note,
+    List<StatusEvent>? history,
+  }) =>
+      Order(
         id: id,
         createdAt: createdAt,
         items: items,
         subtotal: subtotal,
         discount: discount,
         shipping: shipping,
-        status: s,
+        status: status ?? this.status,
         address: address,
         payment: payment,
         express: express,
         coupon: coupon,
+        uid: uid,
+        email: email,
+        courier: courier ?? this.courier,
+        tracking: tracking ?? this.tracking,
+        note: note ?? this.note,
+        history: history ?? this.history,
       );
+
+  /// This order moved to [s] at [at], with the change recorded in [history].
+  Order withStatus(OrderStatus s, {DateTime? at, String note = ''}) => s == status
+      ? this
+      : copyWith(status: s, history: [...history, StatusEvent(s, at ?? DateTime.now(), note: note)]);
 }

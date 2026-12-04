@@ -35,10 +35,10 @@ Screenshots: add images to docs/screenshots/ and uncomment.
 | **Product page** | Photo gallery, storage/RAM configurations with live price, specifications, delivery estimate, similar products, share |
 | **Cart** | Quantity stepper, swipe to remove with undo, promo codes (`GM500`, `WELCOME5`) with clear messages when a code doesn't apply |
 | **Checkout** | Four steps: address, delivery (standard free / express ฿150), payment, review. Guarded against double orders |
-| **Orders** | Filters, tracking timeline, cancel while processing, buy again |
-| **Account** | Email/password and Google sign-in, password reset, guest mode, address book, wishlist, dark/light theme |
+| **Orders** | Live tracking: status timeline with times, courier and tracking number (tap to copy), updates from the store; filters, cancel while processing, buy again |
+| **Account** | Email/password and Google sign-in, password reset, address book, wishlist, dark/light theme. Guests can browse, fill a cart and save favourites; placing an order needs an account (when Firebase is set up) |
 | **Responsive** | Bottom tabs on phones; on tablets and desktops a collapsible side rail (the GM logo opens it) and two-pane layouts |
-| **Admin portal** | Admins (set in Firebase) add and edit products, change the Home banners, switch products live or hidden, adjust stock, and see stock status at a glance |
+| **Admin portal** | Admins (set in Firebase) manage every customer's order (status, courier, tracking number, note), add and edit products, change the Home banners, switch products live or hidden, adjust stock, and see stock status at a glance |
 | **Accessibility** | Screen-reader labels, 48 px touch targets, keyboard focus, text scaling up to 2×, WCAG AA colours, reduced-motion support |
 
 ## Tech stack
@@ -89,11 +89,20 @@ App ids are `com.example.gadget_mobile` (Android) and `com.example.gadgetMobile`
 
 | Tab | What it does |
 |---|---|
-| **Overview** | Counts of live, low-stock (5 or fewer), out-of-stock and hidden products; a "needs attention" list |
+| **Overview** | Orders to ship, in transit, delivered and cancelled, with overdue orders flagged; counts of live, low-stock (5 or fewer), out-of-stock and hidden products; a "needs attention" list |
+| **Orders** | Every customer's orders, newest first, live. Filter by status, search by order number, name, phone or tracking number. Open one to change its status, pick a courier, enter the tracking number and leave a note for the customer |
 | **Products** | Search and filter, stock − / + buttons, live/hidden switch, add, edit and delete with a live card preview |
 | **Banners** | Add, edit, reorder, hide and delete Home banners with a live preview; with none live, the built-in slides show |
 
-How it is protected: the portal only appears for accounts with an `admins/{uid}` document, and **the security rules check the same thing on every write**, so hiding the button is not the only lock. Shoppers can read only live products and banners; nobody can create an admin from the app.
+#### Order tracking
+
+With Firebase set up, **placing an order needs an account**, so every order can be tracked. The order is saved to `orders/{id}` (numbers look like `GM-261205-7KQ4P`) and appears in the admin Orders tab at once. When the admin saves a change, the customer's **My orders** page updates within seconds: the timeline shows when the order shipped and was delivered, the shipment card shows the courier and tracking number, and any message appears under **Updates**. No email or SMS is sent.
+
+The security rules check each new order instead of trusting the app: the account must be the buyer, each line's price must equal the product's price plus the chosen configuration, quantities must be in stock, the subtotal must add up, the promo code must give exactly its discount and delivery must be ฿0 or ฿150. An order can have up to 10 different products. Customers can only cancel their own order while it is processing; only admins can change status and shipment details; orders are never deleted.
+
+> Customers can order only after the products are in Firestore (step 5), because the rules check prices against them. Without Firebase the app still works offline as before and orders stay on the device, untracked. Stock is not reduced automatically when an order is placed: adjust it in the Products tab.
+
+How it is protected: the portal only appears for accounts with an `admins/{uid}` document, and **the security rules check the same thing on every write**, so hiding the button is not the only lock. Shoppers can read only live products and banners and only their own orders; nobody can create an admin from the app.
 
 Product photos are links (`https://…`). Uploading files would need Firebase Storage, which requires the paid Blaze plan.
 
@@ -108,7 +117,7 @@ flutter test
 
 | Suite | Checks |
 |---|---|
-| `test/state_test.dart` | Pricing and promo rules, search, cart limits, Buy now vs cart checkout, unique order ids, saving and loading, damaged-data recovery, migration from old saves, per-account data |
+| `test/state_test.dart` | Pricing and promo rules, search, cart limits, Buy now vs cart checkout, unique order ids, order history and tracking details, online order numbers, saving and loading, damaged-data recovery, migration from old saves, per-account data |
 | `test/catalog_test.dart` | Product and banner storage format, live catalogue updates, unique product ids, the cart following price and stock changes |
 | `test/format_test.dart` | Baht formatting, dates, weekend-skipping delivery estimates |
 | `test/widget_test.dart` | App boots without Firebase, Android Back returns to Home, the side rail opens and closes from the logo |
@@ -137,7 +146,7 @@ flowchart TD
     A["App state (state.dart)<br/>cart · wishlist · orders · addresses · theme"]
     D["Data and rules<br/>models · data · pricing · format"]
     P["Device storage<br/>shared_preferences"]
-    F["Firebase Auth<br/>optional"]
+    F["Firebase<br/>Auth · Firestore (optional)"]
     S --> W --> A
     A --> D
     A --> P
@@ -159,18 +168,18 @@ lib/
 ├── main.dart            start-up: parallel init, theme, save on background
 ├── theme.dart           colour palettes (dark/light), spacing and radius tokens
 ├── typography.dart      text styles (Plus Jakarta Sans)
-├── models.dart          Product, CartLine, Address, Order, OrderItem
+├── models.dart          Product, CartLine, Address, Order, OrderItem, StatusEvent
 ├── data.dart            sample catalogue, product lookup, search index, photos
 ├── pricing.dart         promo codes and delivery fee
 ├── format.dart          baht, dates, delivery estimates
 ├── state.dart           app state and per-account saving
 ├── auth.dart            Firebase sign-in wrapper with friendly errors
-├── cloud.dart           Firestore: live catalogue, banners, admin check and actions
+├── cloud.dart           Firestore: live catalogue, banners, orders, admin check and actions
 ├── widgets/             product card and art, header, brand, pills, layout, shared UI
 └── screens/             shell, home, catalog, detail, cart, checkout,
     │                    orders, addresses, profile, auth
-    └── admin/           admin portal, product editor, banner editor
-firestore.rules          who may read and change products, banners and admins
+    └── admin/           admin portal, order manager, product editor, banner editor
+firestore.rules          who may read and change products, banners, orders and admins
 test/                    unit and widget tests
 tools/optimize_images.py converts product photos to small WebP files
 ```
@@ -193,12 +202,14 @@ Measure in **profile mode on a real device**: `flutter run --profile`, then Flut
 ## Roadmap
 
 - [x] Admin portal with a live Firestore catalogue and banners
+- [x] Orders in Firestore with live status, courier and tracking updates
 - [ ] Shopper data in Firestore with security rules (`users/{uid}/…`)
 - [ ] Orders created by a Cloud Function that recalculates prices, discounts and stock
 - [ ] Real payment provider (then turn off `kDemoCheckout`)
 - [ ] Photo uploads to Cloud Storage (Blaze plan)
-- [ ] Order status updates and notifications
-- [ ] Wishlist and orders synced across devices
+- [ ] Push or email notifications when an order's status changes
+- [ ] Stock reduced automatically when an order is placed (Cloud Function)
+- [ ] Wishlist and addresses synced across devices
 
 ## Credits
 

@@ -25,3 +25,10 @@ String deliveryBy({int businessDays = 3, DateTime? from}) {
   }
   return '${_weekdays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 }
+
+/// "3 Dec 2026, 14:05" (24-hour clock, local time).
+String fmtDateTime(DateTime d) {
+  final l = d.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${fmtDate(l)}, ${two(l.hour)}:${two(l.minute)}';
+}
