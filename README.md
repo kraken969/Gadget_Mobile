@@ -38,6 +38,7 @@ Screenshots: add images to docs/screenshots/ and uncomment.
 | **Orders** | Filters, tracking timeline, cancel while processing, buy again |
 | **Account** | Email/password and Google sign-in, password reset, guest mode, address book, wishlist, dark/light theme |
 | **Responsive** | Bottom tabs on phones; on tablets and desktops a collapsible side rail (the GM logo opens it) and two-pane layouts |
+| **Admin portal** | Admins (set in Firebase) add and edit products, change the Home banners, switch products live or hidden, adjust stock, and see stock status at a glance |
 | **Accessibility** | Screen-reader labels, 48 px touch targets, keyboard focus, text scaling up to 2×, WCAG AA colours, reduced-motion support |
 
 ## Tech stack
@@ -46,10 +47,11 @@ Screenshots: add images to docs/screenshots/ and uncomment.
 - **State**: Flutter's built-in `ValueNotifier`s (no state-management package)
 - **Storage**: `shared_preferences` (localStorage on web), saved **per account**
 - **Sign-in**: Firebase Authentication (optional: the app runs in guest mode without it)
+- **Catalogue and banners**: Cloud Firestore, live (optional: built-in products and banners otherwise)
 - **Sharing**: `share_plus`
 - **Hosting**: Vercel (web)
 
-Only four packages are used beyond Flutter itself.
+Only five packages are used beyond Flutter itself.
 
 ## Run it
 
@@ -74,6 +76,27 @@ Without Firebase configured, the app starts in **guest mode** and everything exc
 
 App ids are `com.example.gadget_mobile` (Android) and `com.example.gadgetMobile` (iOS). Google Play rejects `com.example.*`, so change them to your own domain before publishing, then run `flutterfire configure` again.
 
+### Admin portal (Firestore)
+
+1. Firebase console → **Firestore Database** → **Create database** (production mode, a region near your shoppers, e.g. `asia-southeast1`).
+2. Publish the security rules in [`firestore.rules`](firestore.rules): `firebase deploy --only firestore:rules`, or paste the file into **Firestore → Rules → Publish**.
+3. Make yourself an admin:
+   1. Sign in once in the app (email or Google), so your account exists.
+   2. **Authentication → Users**: copy your **User UID**.
+   3. **Firestore → Start collection** `admins` → **Document ID** = your UID → add any field (e.g. `email` = your email) → Save.
+4. Restart the app and open **Profile → Admin portal**.
+5. On first use, tap **Import built-in products** to copy the 30 sample products into Firestore. From then on the shop shows the Firestore catalogue.
+
+| Tab | What it does |
+|---|---|
+| **Overview** | Counts of live, low-stock (5 or fewer), out-of-stock and hidden products; a "needs attention" list |
+| **Products** | Search and filter, stock − / + buttons, live/hidden switch, add, edit and delete with a live card preview |
+| **Banners** | Add, edit, reorder, hide and delete Home banners with a live preview; with none live, the built-in slides show |
+
+How it is protected: the portal only appears for accounts with an `admins/{uid}` document, and **the security rules check the same thing on every write**, so hiding the button is not the only lock. Shoppers can read only live products and banners; nobody can create an admin from the app.
+
+Product photos are links (`https://…`). Uploading files would need Firebase Storage, which requires the paid Blaze plan.
+
 > The API keys in `firebase_options.dart` and `google-services.json` identify the app and are **not secrets**. Protect the project by restricting the keys by app/domain in Google Cloud Console and turning on App Check.
 
 ## Tests
@@ -86,6 +109,7 @@ flutter test
 | Suite | Checks |
 |---|---|
 | `test/state_test.dart` | Pricing and promo rules, search, cart limits, Buy now vs cart checkout, unique order ids, saving and loading, damaged-data recovery, migration from old saves, per-account data |
+| `test/catalog_test.dart` | Product and banner storage format, live catalogue updates, unique product ids, the cart following price and stock changes |
 | `test/format_test.dart` | Baht formatting, dates, weekend-skipping delivery estimates |
 | `test/widget_test.dart` | App boots without Firebase, Android Back returns to Home, the side rail opens and closes from the logo |
 
@@ -141,9 +165,12 @@ lib/
 ├── format.dart          baht, dates, delivery estimates
 ├── state.dart           app state and per-account saving
 ├── auth.dart            Firebase sign-in wrapper with friendly errors
+├── cloud.dart           Firestore: live catalogue, banners, admin check and actions
 ├── widgets/             product card and art, header, brand, pills, layout, shared UI
 └── screens/             shell, home, catalog, detail, cart, checkout,
-                         orders, addresses, profile, auth
+    │                    orders, addresses, profile, auth
+    └── admin/           admin portal, product editor, banner editor
+firestore.rules          who may read and change products, banners and admins
 test/                    unit and widget tests
 tools/optimize_images.py converts product photos to small WebP files
 ```
@@ -165,10 +192,11 @@ Measure in **profile mode on a real device**: `flutter run --profile`, then Flut
 
 ## Roadmap
 
-- [ ] Firestore database with security rules (`users/{uid}/…`)
+- [x] Admin portal with a live Firestore catalogue and banners
+- [ ] Shopper data in Firestore with security rules (`users/{uid}/…`)
 - [ ] Orders created by a Cloud Function that recalculates prices, discounts and stock
 - [ ] Real payment provider (then turn off `kDemoCheckout`)
-- [ ] Product management for admins and product images in Cloud Storage
+- [ ] Photo uploads to Cloud Storage (Blaze plan)
 - [ ] Order status updates and notifications
 - [ ] Wishlist and orders synced across devices
 

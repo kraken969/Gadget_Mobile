@@ -1,7 +1,7 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; 
+import 'package:flutter/services.dart';
 
 import 'data.dart';
 import 'screens/shell.dart';
@@ -15,6 +15,9 @@ Future<void> main() async {
   // Firebase (sign-in) has a timeout, so a slow network can't hold the first
   // frame for long: the app then simply runs in guest mode.
   await Future.wait([state.auth.init(), loadProductImages()]);
+  // Shows the cached cloud catalogue (if any) before saved carts are read
+  // against it, then follows Firestore live.
+  await state.cloud.start();
   // Needs to know who is signed in, so it runs after auth.
   await state.load();
   runApp(JmApp(state: state));
@@ -52,7 +55,9 @@ class _JmAppState extends State<JmApp> {
     final state = widget.state;
     return AppScope(
       state: state,
-      child: ValueListenableBuilder<ThemeMode>(
+      child: CatalogScope(
+        catalog: catalog,
+        child: ValueListenableBuilder<ThemeMode>(
         valueListenable: state.themeMode,
         builder: (_, mode, __) => MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -78,6 +83,7 @@ class _JmAppState extends State<JmApp> {
           scrollBehavior: const _AppScroll(),
           home: const Shell(),
         ),
+      ),
       ),
     );
   }

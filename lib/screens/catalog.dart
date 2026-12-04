@@ -25,11 +25,17 @@ extension on _Sort {
 const _conditions = ['Any condition', 'Brand new', '2nd Hand'];
 
 /// The Condition filter only appears when the catalogue has 2nd-hand items.
-final bool _hasSecondHand = kProducts.any((p) => p.secondHand);
+bool get _hasSecondHand => kProducts.any((p) => p.secondHand);
 
-/// Price slider range, rounded outwards to ฿1,000 so every product is inside it.
-final int _priceLo = (kProducts.map((e) => e.price).reduce(math.min) ~/ 1000) * 1000;
-final int _priceHi = ((kProducts.map((e) => e.price).reduce(math.max) + 999) ~/ 1000) * 1000;
+/// Price slider range, rounded outwards to ฿1,000 so every product is inside
+/// it, and at least ฿1,000 wide. Follows the live catalogue.
+int get _priceLo => kProducts.isEmpty
+    ? 0
+    : (kProducts.map((e) => e.price).reduce(math.min) ~/ 1000) * 1000;
+int get _priceHi => kProducts.isEmpty
+    ? 100000
+    : math.max(_priceLo + 1000,
+        ((kProducts.map((e) => e.price).reduce(math.max) + 999) ~/ 1000) * 1000);
 
 /// Quick budget presets: label, min, max (null = open ended).
 const _pricePresets = <(String, int?, int?)>[
@@ -183,6 +189,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    CatalogScope.watch(context);
     final p = context.pal;
     return Scaffold(
       backgroundColor: p.bg,
@@ -475,6 +482,7 @@ class _FilterGroups extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    CatalogScope.watch(context);
     final p = context.pal;
     final f = filters;
     final scope = kProducts.where((e) => f.category == null || e.category == f.category);
@@ -540,6 +548,7 @@ class _PriceGroupState extends State<_PriceGroup> {
 
   @override
   Widget build(BuildContext context) {
+    CatalogScope.watch(context);
     final p = context.pal;
     final f = widget.filters;
     final lo = _drag?.start.round() ?? (f.priceMin ?? _priceLo).clamp(_priceLo, _priceHi);

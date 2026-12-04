@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth.dart';
+import 'cloud.dart';
 import 'data.dart';
 import 'models.dart';
 import 'pricing.dart';
@@ -19,6 +20,9 @@ import 'pricing.dart';
 /// The theme is a device setting and is shared.
 class AppState {
   AppState({AuthService? auth}) : auth = auth ?? AuthService();
+
+  /// Firestore: live catalogue, banners and the admin portal.
+  late final CloudStore cloud = CloudStore(auth);
 
   final cart = ValueNotifier<List<CartLine>>(const []);
   final favorites = ValueNotifier<Set<String>>(const {});
@@ -96,6 +100,27 @@ class AppState {
       n.addListener(_scheduleSave);
     }
     auth.user.addListener(_onUserChanged);
+    catalog.addListener(_onCatalogChanged);
+  }
+
+  /// Keeps cart lines in step with the catalogue: new prices and photos,
+  /// quantities within stock, and products that were removed or sold out
+  /// taken out.
+  void _onCatalogChanged() {
+    var changed = false;
+    final lines = <CartLine>[];
+    for (final l in cart.value) {
+      final p = findProduct(l.product.id);
+      if (p == null || p.stock <= 0) {
+        changed = true;
+        continue;
+      }
+      final v = l.variant.clamp(0, p.variants.length - 1);
+      final q = l.qty.clamp(1, p.stock);
+      if (!identical(p, l.product) || v != l.variant || q != l.qty) changed = true;
+      lines.add(CartLine(p, v, q));
+    }
+    if (changed) cart.value = lines;
   }
 
   /// Writes pending changes now (call when the app goes to the background).
@@ -108,6 +133,8 @@ class AppState {
     auth.user.removeListener(_onUserChanged);
     themeMode.removeListener(_saveTheme);
     railExpanded.removeListener(_saveRail);
+    catalog.removeListener(_onCatalogChanged);
+    cloud.dispose();
     auth.dispose();
   }
 
@@ -450,7 +477,7 @@ class AppState {
     if (fromCart) clearCart();
     return order;
   }
- ///
+
   String _nextOrderId() {
     String id;
     do {

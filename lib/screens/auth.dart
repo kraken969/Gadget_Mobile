@@ -490,7 +490,7 @@ class _BrandPanel extends StatelessWidget {
     const bullets = [
       (Icons.verified_user_rounded, 'Official & shop warranty on every device'),
       (Icons.local_shipping_rounded, 'Free insured delivery, tracked to your door'),
-      (Icons.favorite_rounded, 'Wishlist and orders synced across devices'),
+      (Icons.favorite_rounded, 'Your orders and wishlist, kept with your account'),
     ];
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
@@ -561,7 +561,7 @@ class _BrandPanel extends StatelessWidget {
                     height: 170,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(20),
-                      child: ProductArt(product: productById('iphone-18-pro-max')),
+                      child: ProductArt(product: findProduct('iphone-18-pro-max') ?? kSampleProducts.first),
                     ),
                   ),
                 ]),

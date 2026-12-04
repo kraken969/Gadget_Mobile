@@ -156,7 +156,7 @@ class ProductCard extends StatelessWidget {
       scale: 0.985,
       semanticLabel: '${product.title}, ${baht(product.price)}'
           '${product.oldPrice != null ? ', was ${baht(product.oldPrice!)}' : ''}'
-          ', rated ${product.rating.toStringAsFixed(1)} of 5'
+          '${product.reviews == 0 ? ', new' : ', rated ${product.rating.toStringAsFixed(1)} of 5'}'
           '${soldOut ? ', sold out' : product.stock <= 5 ? ', only ${product.stock} left' : ''}'
           '. Open details',
       focusRadius: 20,
@@ -304,10 +304,14 @@ class _MetaLine extends StatelessWidget {
             alignment: PlaceholderAlignment.middle,
             child: Icon(Icons.star_rounded, size: 15, color: p.rating),
           ),
-          TextSpan(
-              text: ' ${product.rating.toStringAsFixed(1)}',
-              style: base.copyWith(color: p.text, fontWeight: kBold)),
-          TextSpan(text: ' (${product.reviews})'),
+          if (product.reviews == 0)
+            TextSpan(text: ' New', style: base.copyWith(color: p.text, fontWeight: kBold))
+          else ...[
+            TextSpan(
+                text: ' ${product.rating.toStringAsFixed(1)}',
+                style: base.copyWith(color: p.text, fontWeight: kBold)),
+            TextSpan(text: ' (${product.reviews})'),
+          ],
           if (low || soldOut)
             TextSpan(
               text: soldOut ? ' · Sold out' : ' · Only ${product.stock} left',

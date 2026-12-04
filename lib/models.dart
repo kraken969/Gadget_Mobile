@@ -35,6 +35,8 @@ class Product {
     required this.reviews,
     required this.accent,
     required this.accent2,
+    this.photos = const [],
+    this.active = true,
   });
 
   final String id, brand, name, description;
@@ -48,6 +50,12 @@ class Product {
   final List<Variant> variants;
   final Color accent, accent2;
 
+  /// Photo sources set by an admin (https URLs or asset paths), main first.
+  final List<String> photos;
+
+  /// False = hidden from shoppers (only admins see it).
+  final bool active;
+
   String get title => secondHand ? '[2nd Hand] $name' : name;
 
   int priceFor(int variant) => price + variants[variant].delta;
@@ -55,6 +63,161 @@ class Product {
   int? get discountPct => oldPrice == null
       ? null
       : (((oldPrice! - price) / oldPrice!) * 100).round();
+
+  /// Firestore / cache form. Specs are a list so their order is kept.
+  Map<String, Object?> toMap() => {
+        'brand': brand,
+        'name': name,
+        'category': category.name,
+        'price': price,
+        'oldPrice': oldPrice,
+        'stock': stock,
+        'secondHand': secondHand,
+        'featured': featured,
+        'chips': chips,
+        'specs': [
+          for (final e in specs.entries) {'label': e.key, 'value': e.value},
+        ],
+        'variants': [
+          for (final v in variants) {'label': v.label, 'delta': v.delta},
+        ],
+        'description': description,
+        'rating': rating,
+        'reviews': reviews,
+        'accent': colorHex(accent),
+        'accent2': colorHex(accent2),
+        'photos': photos,
+        'active': active,
+      };
+
+  /// Reads a stored product; null when required fields are missing or wrong,
+  /// so one bad document can't break the shop.
+  static Product? tryFromMap(String id, Map<String, dynamic> m) {
+    try {
+      final name = (m['name'] as String?)?.trim() ?? '';
+      final brand = (m['brand'] as String?)?.trim() ?? '';
+      final price = (m['price'] as num?)?.toInt();
+      if (name.isEmpty || brand.isEmpty || price == null || price <= 0) return null;
+      final variants = [
+        for (final v in (m['variants'] as List?) ?? const [])
+          if (v is Map && v['label'] is String)
+            Variant(v['label'] as String, (v['delta'] as num?)?.toInt() ?? 0),
+      ];
+      return Product(
+        id: id,
+        brand: brand,
+        name: name,
+        category: m['category'] == 'laptop' ? Category.laptop : Category.phone,
+        price: price,
+        oldPrice: (m['oldPrice'] as num?)?.toInt(),
+        stock: ((m['stock'] as num?)?.toInt() ?? 0).clamp(0, 1000000),
+        secondHand: m['secondHand'] == true,
+        featured: m['featured'] == true,
+        chips: [for (final c in (m['chips'] as List?) ?? const []) if (c is String) c],
+        specs: {
+          for (final e in (m['specs'] as List?) ?? const [])
+            if (e is Map && e['label'] is String && e['value'] is String)
+              e['label'] as String: e['value'] as String,
+        },
+        variants: variants.isEmpty ? const [Variant('Standard')] : variants,
+        description: (m['description'] as String?) ?? '',
+        rating: ((m['rating'] as num?)?.toDouble() ?? 0).clamp(0, 5).toDouble(),
+        reviews: (m['reviews'] as num?)?.toInt() ?? 0,
+        accent: parseHexColor(m['accent'], const Color(0xFFA78BFA)),
+        accent2: parseHexColor(m['accent2'], const Color(0xFF6D28D9)),
+        photos: [for (final u in (m['photos'] as List?) ?? const []) if (u is String && u.isNotEmpty) u],
+        active: m['active'] != false,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// "#RRGGBB" for a colour (alpha dropped).
+String colorHex(Color c) =>
+    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+/// Parses "#RRGGBB" (or "RRGGBB"); [fallback] for anything else.
+Color parseHexColor(Object? v, Color fallback) {
+  if (v is! String) return fallback;
+  final hex = v.replaceFirst('#', '');
+  if (hex.length != 6) return fallback;
+  final n = int.tryParse(hex, radix: 16);
+  return n == null ? fallback : Color(0xFF000000 | n);
+}
+
+/// A home-page banner slide, as an admin set it up.
+class HeroBanner {
+  const HeroBanner({
+    required this.id,
+    required this.badge,
+    required this.lead,
+    required this.highlight,
+    required this.subtitle,
+    required this.cta,
+    this.icon = 'bolt',
+    this.target = Category.laptop,
+    this.art = Category.laptop,
+    this.imageUrl = '',
+    this.active = true,
+    this.order = 0,
+  });
+
+  final String id, badge, lead, highlight, subtitle, cta;
+
+  /// Badge icon key: bolt, tag, sparkle or star.
+  final String icon;
+
+  /// Which tab the button opens.
+  final Category target;
+
+  /// Painted devices shown when there is no [imageUrl].
+  final Category art;
+
+  /// Optional picture (https URL) shown instead of the painted devices.
+  final String imageUrl;
+  final bool active;
+  final int order;
+
+  Map<String, Object?> toMap() => {
+        'badge': badge,
+        'lead': lead,
+        'highlight': highlight,
+        'subtitle': subtitle,
+        'cta': cta,
+        'icon': icon,
+        'target': target.name,
+        'art': art.name,
+        'imageUrl': imageUrl,
+        'active': active,
+        'order': order,
+      };
+
+  static HeroBanner? tryFromMap(String id, Map<String, dynamic> m) {
+    final lead = (m['lead'] as String?)?.trim() ?? '';
+    final highlight = (m['highlight'] as String?)?.trim() ?? '';
+    if (lead.isEmpty && highlight.isEmpty) return null;
+    String text(String k, String fallback) {
+      final v = (m[k] as String?)?.trim() ?? '';
+      return v.isEmpty ? fallback : v;
+    }
+
+    return HeroBanner(
+      id: id,
+      badge: text('badge', 'Gadget Mobile'),
+      lead: lead,
+      highlight: highlight,
+      subtitle: (m['subtitle'] as String?)?.trim() ?? '',
+      cta: text('cta', 'Shop now'),
+      icon: text('icon', 'bolt'),
+      target: m['target'] == 'phone' ? Category.phone : Category.laptop,
+      art: m['art'] == 'phone' ? Category.phone : Category.laptop,
+      imageUrl: (m['imageUrl'] as String?)?.trim() ?? '',
+      active: m['active'] != false,
+      order: (m['order'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 class CartLine {

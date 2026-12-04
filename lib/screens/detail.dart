@@ -38,11 +38,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     });
   }
 
-  Product get pr => widget.product;
+  /// The live catalogue entry, so a price or stock change shows at once.
+  Product get pr => findProduct(widget.product.id) ?? widget.product;
   String get _heroTag => '${widget.heroPrefix}-art-${pr.id}';
 
   @override
   Widget build(BuildContext context) {
+    CatalogScope.watch(context);
     final p = context.pal;
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.twoPane;
     return Scaffold(
@@ -258,8 +260,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       Row(children: [
         Icon(Icons.star_rounded, color: p.rating, size: 20),
         const SizedBox(width: 4),
-        Text(pr.rating.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w800)),
-        Text('  (${pr.reviews} reviews)', style: TextStyle(color: p.muted)),
+        if (pr.reviews == 0)
+          Text('No reviews yet', style: TextStyle(color: p.muted))
+        else ...[
+          Text(pr.rating.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text('  (${pr.reviews} reviews)', style: TextStyle(color: p.muted)),
+        ],
         const Spacer(),
         Icon(Icons.circle,
             size: 9,
@@ -423,7 +429,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   /// Same category, same brand first, then closest in price.
-  late final List<Product> _similarList = () {
+  List<Product> get _similarList {
     final list = kProducts.where((e) => e.category == pr.category && e.id != pr.id).toList()
       ..sort((a, b) {
         final brand = (b.brand == pr.brand ? 1 : 0).compareTo(a.brand == pr.brand ? 1 : 0);
@@ -431,7 +437,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         return (a.price - pr.price).abs().compareTo((b.price - pr.price).abs());
       });
     return list.take(8).toList(growable: false);
-  }();
+  }
 
   Widget _similar(BuildContext context, {double pad = 16}) {
     final list = _similarList;

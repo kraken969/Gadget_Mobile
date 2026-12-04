@@ -1,0 +1,75 @@
+rules_version = '2';
+
+// Gadget Mobile – who may read and change what in Firestore.
+// Deploy with:  firebase deploy --only firestore:rules
+// (or paste into Firebase console → Firestore Database → Rules → Publish).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // An admin is an account with a document at admins/{uid}.
+    // Create it by hand in the Firebase console; the app can never write it.
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function shortText(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function validProduct(p) {
+      return p.keys().hasAll(['brand', 'name', 'category', 'price', 'stock', 'active'])
+        && shortText(p.brand, 40) && p.brand.size() > 0
+        && shortText(p.name, 80) && p.name.size() > 0
+        && p.category in ['laptop', 'phone']
+        && p.price is int && p.price > 0 && p.price <= 1000000
+        && (!('oldPrice' in p) || p.oldPrice == null || (p.oldPrice is int && p.oldPrice > p.price))
+        && p.stock is int && p.stock >= 0 && p.stock <= 100000
+        && p.active is bool
+        && (!('photos' in p) || (p.photos is list && p.photos.size() <= 10))
+        && (!('description' in p) || shortText(p.description, 2000));
+    }
+
+    function validBanner(b) {
+      return b.keys().hasAll(['lead', 'highlight', 'active', 'order'])
+        && shortText(b.lead, 40)
+        && shortText(b.highlight, 30)
+        && (b.lead.size() > 0 || b.highlight.size() > 0)
+        && (!('subtitle' in b) || shortText(b.subtitle, 80))
+        && (!('badge' in b) || shortText(b.badge, 40))
+        && (!('cta' in b) || shortText(b.cta, 24))
+        && (!('imageUrl' in b) || b.imageUrl == '' || (shortText(b.imageUrl, 500) && b.imageUrl.matches('https://.*')))
+        && b.active is bool
+        && b.order is int;
+    }
+
+    // Shoppers read live products; admins read everything and make changes.
+    match /products/{id} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow create, update: if isAdmin() && validProduct(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Home page banners: same pattern.
+    match /banners/{id} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow create, update: if isAdmin() && validBanner(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Each person may check only whether they themselves are an admin.
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

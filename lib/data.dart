@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 
 import 'models.dart';
 
-/// Demo catalogue. Prices (THB) and stock are sample data — replace with your API.
-final List<Product> kProducts = [
+/// Built-in sample catalogue (prices in THB). Shown until an admin imports
+/// products into Firestore; after that the cloud list is used.
+const List<Product> kSampleProducts = [
   // ───────────────────────── Smartphones (15) ─────────────────────────
-  const Product(
+  Product(
     id: 'iphone-18-pro-max',
     brand: 'Apple',
     name: 'Apple iPhone 18 Pro Max',
@@ -32,7 +33,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF60A5FA),
     accent2: Color(0xFF8B5CF6),
   ),
-  const Product(
+  Product(
     id: 'galaxy-s26-ultra',
     brand: 'Samsung',
     name: 'Samsung Galaxy S26 Ultra',
@@ -58,7 +59,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF22D3EE),
     accent2: Color(0xFF6366F1),
   ),
-  const Product(
+  Product(
     id: 'iphone-18-pro',
     brand: 'Apple',
     name: 'Apple iPhone 18 Pro',
@@ -82,7 +83,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFA78BFA),
     accent2: Color(0xFF38BDF8),
   ),
-  const Product(
+  Product(
     id: 'galaxy-s26-plus',
     brand: 'Samsung',
     name: 'Samsung Galaxy S26+',
@@ -106,7 +107,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF34D399),
     accent2: Color(0xFF3B82F6),
   ),
-  const Product(
+  Product(
     id: 'pixel-11-pro',
     brand: 'Google',
     name: 'Google Pixel 11 Pro',
@@ -131,7 +132,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFFBBF24),
     accent2: Color(0xFF22D3EE),
   ),
-  const Product(
+  Product(
     id: 'xiaomi-17-ultra',
     brand: 'Xiaomi',
     name: 'Xiaomi 17 Ultra',
@@ -155,7 +156,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFF97316),
     accent2: Color(0xFFEF4444),
   ),
-  const Product(
+  Product(
     id: 'oppo-find-x9-pro',
     brand: 'OPPO',
     name: 'OPPO Find X9 Pro',
@@ -179,7 +180,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF2DD4BF),
     accent2: Color(0xFF8B5CF6),
   ),
-  const Product(
+  Product(
     id: 'vivo-x300-pro',
     brand: 'vivo',
     name: 'vivo X300 Pro',
@@ -203,7 +204,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFEC4899),
     accent2: Color(0xFF6366F1),
   ),
-  const Product(
+  Product(
     id: 'galaxy-z-fold8',
     brand: 'Samsung',
     name: 'Samsung Galaxy Z Fold8',
@@ -228,7 +229,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF818CF8),
     accent2: Color(0xFF22D3EE),
   ),
-  const Product(
+  Product(
     id: 'galaxy-z-flip7',
     brand: 'Samsung',
     name: 'Samsung Galaxy Z Flip7',
@@ -253,7 +254,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFF0ABFC),
     accent2: Color(0xFF8B5CF6),
   ),
-  const Product(
+  Product(
     id: 'iphone-17',
     brand: 'Apple',
     name: 'Apple iPhone 17',
@@ -277,7 +278,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF38BDF8),
     accent2: Color(0xFFA78BFA),
   ),
-  const Product(
+  Product(
     id: 'pixel-10a',
     brand: 'Google',
     name: 'Google Pixel 10a',
@@ -301,7 +302,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF4ADE80),
     accent2: Color(0xFF60A5FA),
   ),
-  const Product(
+  Product(
     id: 'galaxy-a56-5g',
     brand: 'Samsung',
     name: 'Samsung Galaxy A56 5G',
@@ -325,7 +326,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF38BDF8),
     accent2: Color(0xFF3B82F6),
   ),
-  const Product(
+  Product(
     id: 'realme-gt-7',
     brand: 'Realme',
     name: 'Realme GT 7',
@@ -349,7 +350,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFFACC15),
     accent2: Color(0xFFF97316),
   ),
-  const Product(
+  Product(
     id: 'nothing-phone-4a',
     brand: 'Nothing',
     name: 'Nothing Phone (4a)',
@@ -374,7 +375,7 @@ final List<Product> kProducts = [
     accent2: Color(0xFFEF4444),
   ),
   // ───────────────────────── Laptops (15) ─────────────────────────
-  const Product(
+  Product(
     id: 'macbook-air-m5',
     brand: 'Apple',
     name: 'Apple MacBook Air M5',
@@ -400,7 +401,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFF0ABFC),
     accent2: Color(0xFF818CF8),
   ),
-  const Product(
+  Product(
     id: 'macbook-pro-m5-pro',
     brand: 'Apple',
     name: 'Apple MacBook Pro M5 Pro',
@@ -427,7 +428,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFA78BFA),
     accent2: Color(0xFF22D3EE),
   ),
-  const Product(
+  Product(
     id: 'dell-xps-14',
     brand: 'Dell',
     name: 'Dell XPS 14',
@@ -453,7 +454,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF60A5FA),
     accent2: Color(0xFF3B82F6),
   ),
-  const Product(
+  Product(
     id: 'rog-zephyrus-g14',
     brand: 'ASUS',
     name: 'ASUS ROG Zephyrus G14',
@@ -480,7 +481,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF22D3EE),
     accent2: Color(0xFF8B5CF6),
   ),
-  const Product(
+  Product(
     id: 'thinkpad-t14',
     brand: 'Lenovo',
     name: 'Lenovo ThinkPad T14',
@@ -505,7 +506,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF94A3B8),
     accent2: Color(0xFF3B82F6),
   ),
-  const Product(
+  Product(
     id: 'vivobook-15',
     brand: 'ASUS',
     name: 'ASUS Vivobook 15',
@@ -530,7 +531,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF38BDF8),
     accent2: Color(0xFF6366F1),
   ),
-  const Product(
+  Product(
     id: 'yoga-slim-7i',
     brand: 'Lenovo',
     name: 'Lenovo Yoga Slim 7i',
@@ -555,7 +556,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF2DD4BF),
     accent2: Color(0xFF818CF8),
   ),
-  const Product(
+  Product(
     id: 'swift-go-14',
     brand: 'Acer',
     name: 'Acer Swift Go 14',
@@ -580,7 +581,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF4ADE80),
     accent2: Color(0xFF22D3EE),
   ),
-  const Product(
+  Product(
     id: 'hp-omnibook-5',
     brand: 'HP',
     name: 'HP OmniBook 5',
@@ -605,7 +606,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF60A5FA),
     accent2: Color(0xFFA78BFA),
   ),
-  const Product(
+  Product(
     id: 'vivobook-16-flip',
     brand: 'ASUS',
     name: 'ASUS Vivobook 16 Flip',
@@ -630,7 +631,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFFBBF24),
     accent2: Color(0xFFF97316),
   ),
-  const Product(
+  Product(
     id: 'msi-prestige-16-ai',
     brand: 'MSI',
     name: 'MSI Prestige 16 AI+',
@@ -655,7 +656,7 @@ final List<Product> kProducts = [
     accent: Color(0xFFEF4444),
     accent2: Color(0xFF8B5CF6),
   ),
-  const Product(
+  Product(
     id: 'gigabyte-aero-x16',
     brand: 'Gigabyte',
     name: 'Gigabyte AERO X16',
@@ -680,7 +681,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF22D3EE),
     accent2: Color(0xFF3B82F6),
   ),
-  const Product(
+  Product(
     id: 'acer-nitro-v-16',
     brand: 'Acer',
     name: 'Acer Nitro V 16',
@@ -705,7 +706,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF4ADE80),
     accent2: Color(0xFFEF4444),
   ),
-  const Product(
+  Product(
     id: 'legion-pro-7i',
     brand: 'Lenovo',
     name: 'Lenovo Legion Pro 7i',
@@ -731,7 +732,7 @@ final List<Product> kProducts = [
     accent: Color(0xFF8B5CF6),
     accent2: Color(0xFFEF4444),
   ),
-  const Product(
+  Product(
     id: 'macbook-neo',
     brand: 'Apple',
     name: 'Apple MacBook Neo',
@@ -758,47 +759,103 @@ final List<Product> kProducts = [
   ),
 ];
 
-/// Brands ordered by how many products they have, then alphabetically.
-final List<String> kBrands = () {
-  final count = <String, int>{};
-  for (final p in kProducts) {
-    count[p.brand] = (count[p.brand] ?? 0) + 1;
+/// The live product list. Starts with the built-in samples; the cloud sync
+/// (cloud.dart) replaces it with Firestore products once there are any.
+/// Screens that list products depend on [CatalogScope], so they redraw when
+/// it changes.
+class Catalog extends ChangeNotifier {
+  Catalog(List<Product> initial) {
+    _apply(initial);
   }
-  return count.keys.toList()
-    ..sort((a, b) {
-      final c = count[b]!.compareTo(count[a]!);
-      return c != 0 ? c : a.compareTo(b);
-    });
-}();
 
-final Map<String, Product> _productIndex = {for (final p in kProducts) p.id: p};
+  List<Product> _products = const [];
+  Map<String, Product> _byId = const {};
+  Map<String, String> _search = const {};
+  List<String> _brands = const [];
+  bool _fromCloud = false;
+
+  /// Products shoppers can see, in catalogue order.
+  List<Product> get products => _products;
+  List<String> get brands => _brands;
+
+  /// True once the list comes from Firestore rather than the samples.
+  bool get fromCloud => _fromCloud;
+
+  Product? find(String id) => _byId[id];
+
+  /// Replaces the list (hidden products are left out). An empty cloud list
+  /// keeps the samples, so a new Firebase project still shows a shop.
+  void replace(List<Product> list, {required bool fromCloud}) {
+    final visible = [for (final p in list) if (p.active) p];
+    if (fromCloud && visible.isEmpty) {
+      if (!_fromCloud) return;
+      _fromCloud = false;
+      _apply(kSampleProducts);
+    } else {
+      _fromCloud = fromCloud;
+      _apply(visible);
+    }
+    notifyListeners();
+  }
+
+  void _apply(List<Product> list) {
+    _products = List.unmodifiable(list);
+    _byId = {for (final p in list) p.id: p};
+    _search = {
+      for (final p in list)
+        p.id: '${p.brand} ${p.name} ${p.category.singular} ${p.category.plural} '
+                '${p.chips.join(' ')} ${p.secondHand ? '2nd hand used' : 'new'}'
+            .toLowerCase(),
+    };
+    final count = <String, int>{};
+    for (final p in list) {
+      count[p.brand] = (count[p.brand] ?? 0) + 1;
+    }
+    _brands = count.keys.toList()
+      ..sort((a, b) {
+        final c = count[b]!.compareTo(count[a]!);
+        return c != 0 ? c : a.compareTo(b);
+      });
+  }
+}
+
+/// The one catalogue the app uses.
+final Catalog catalog = Catalog(kSampleProducts);
+
+/// Products shoppers can see right now.
+List<Product> get kProducts => catalog.products;
+
+/// Brands ordered by how many products they have, then alphabetically.
+List<String> get kBrands => catalog.brands;
 
 /// Product by id, or null when it is no longer in the catalogue
 /// (saved carts, wishlists and orders can outlive a product).
-Product? findProduct(String id) => _productIndex[id];
+Product? findProduct(String id) => catalog.find(id);
 
-/// Product by id for ids that are known to exist (hard-coded banners etc.).
+/// Product by id for ids that are known to exist.
 /// Throws [StateError] for unknown ids; prefer [findProduct] for saved data.
 Product productById(String id) =>
-    _productIndex[id] ?? (throw StateError('Unknown product id: $id'));
-
-/// Lower-case text that search matches against, built once per product.
-final Map<String, String> _searchText = {
-  for (final p in kProducts)
-    p.id: '${p.brand} ${p.name} ${p.category.singular} ${p.category.plural} '
-            '${p.chips.join(' ')} ${p.secondHand ? '2nd hand used' : 'new'}'
-        .toLowerCase(),
-};
+    catalog.find(id) ?? (throw StateError('Unknown product id: $id'));
 
 /// True when every word of [query] appears in the product's searchable text,
 /// so "macbook 16gb" or "samsung ultra" match regardless of word order.
 bool matchesQuery(Product p, List<String> words) {
   if (words.isEmpty) return true;
-  final text = _searchText[p.id] ?? '';
+  final text = catalog._search[p.id] ?? '';
   for (final w in words) {
     if (!text.contains(w)) return false;
   }
   return true;
+}
+
+/// Makes widgets that list products redraw when the catalogue changes.
+class CatalogScope extends InheritedNotifier<Catalog> {
+  const CatalogScope({super.key, required Catalog catalog, required super.child})
+      : super(notifier: catalog);
+
+  /// Call in build() of a widget that reads [kProducts] or [kBrands].
+  static void watch(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CatalogScope>();
 }
 
 /// Splits raw search input into lower-case words.
@@ -819,7 +876,8 @@ List<String> queryWords(String raw) => raw
 final Map<String, List<String>> kProductImages = {};
 
 extension ProductPhotos on Product {
-  List<String> get images => kProductImages[id] ?? const [];
+  /// Admin-set photos first; otherwise bundled photos named after the id.
+  List<String> get images => photos.isNotEmpty ? photos : (kProductImages[id] ?? const []);
 }
 
 /// Registers photo sources for a product (deduplicated, order kept).
@@ -840,7 +898,7 @@ Future<void> loadProductImages() async {
         .listAssets()
         .where((a) => a.startsWith('assets/images/') && ext.hasMatch(a))
         .toList();
-    for (final p in kProducts) {
+    for (final p in kSampleProducts) {
       final pattern = RegExp('^${RegExp.escape(p.id)}(?:[-_](\\d+))?\\.[A-Za-z]+\$');
       final found = <(int, String)>[];
       for (final a in assets) {

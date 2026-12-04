@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/layout.dart';
 import 'addresses.dart';
+import 'admin/admin_portal.dart';
 import 'auth.dart';
 import 'orders.dart';
 
@@ -62,6 +63,22 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ),
               ]),
+            ),
+            // Only accounts listed in Firebase's admins collection see this.
+            ValueListenableBuilder<bool>(
+              valueListenable: s.cloud.isAdmin,
+              builder: (context, admin, _) => !admin
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 22),
+                      child: _Group(children: [
+                        _Tile(
+                          icon: Icons.admin_panel_settings_rounded,
+                          label: 'Admin portal',
+                          onTap: () => openAdminPortal(context),
+                        ),
+                      ]),
+                    ),
             ),
             const SizedBox(height: 22),
             _Group(children: [
@@ -214,6 +231,7 @@ class FavoritesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    CatalogScope.watch(context);
     final p = context.pal;
     final s = AppScope.of(context);
     return Scaffold(

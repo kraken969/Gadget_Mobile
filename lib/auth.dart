@@ -146,6 +146,16 @@ class AuthService {
         return 'This sign-in method isn\'t enabled in the Firebase console yet.';
       case 'account-exists-with-different-credential':
         return 'This email is already used with a different sign-in method.';
+      case 'popup-blocked':
+        return 'Your browser blocked the Google sign-in window. '
+            'Allow pop-ups for this site, then try again.';
+      case 'unauthorized-domain':
+        // The site's address is missing from Firebase console → Authentication
+        // → Settings → Authorized domains. Email and password still work.
+        debugPrint('Firebase: add this site to Authentication → Settings → '
+            'Authorized domains to enable Google sign-in here.');
+        return 'Google sign-in isn\'t available on this website yet. '
+            'Please use your email and password instead.';
       default:
         return e.message ?? 'Authentication failed. Please try again.';
     }
