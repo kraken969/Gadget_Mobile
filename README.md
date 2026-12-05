@@ -12,6 +12,16 @@
 
 [Live demo](https://gadgetmobile.vercel.app) · [Features](#features) · [Run it](#run-it) · [Architecture](#architecture) · [Roadmap](#roadmap)
 
+## Screenshots
+
+| Home | Product | Checkout | Order tracking |
+|---|---|---|---|
+| <img src="docs/screenshots/home.png" width="200"> | <img src="docs/screenshots/product.png" width="200"> | <img src="docs/screenshots/checkout.png" width="200"> | <img src="docs/screenshots/tracking.png" width="200"> |
+
+**Admin portal**
+
+<img src="docs/screenshots/admin.png" width="800">
+
 </div>
 
 > [!NOTE]
