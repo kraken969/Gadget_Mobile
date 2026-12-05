@@ -112,9 +112,14 @@ class _AdminPortalState extends State<AdminPortal> {
     );
     _orderSub = _cloud.watchAllOrders().listen(
       (list) => setState(() => _orders = list),
+      // Products load but orders don't: almost always rules published
+      // before order tracking was added.
       onError: (Object e) => setState(() {
         _orders = const [];
-        _error = adminError(e);
+        _error = e is FirebaseException && e.code == 'permission-denied'
+            ? 'Orders can’t be loaded: Firebase is using older security rules. '
+                'Publish the latest firestore.rules (Firestore → Rules), then reopen the portal.'
+            : adminError(e);
       }),
     );
   }
