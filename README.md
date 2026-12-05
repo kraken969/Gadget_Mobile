@@ -135,7 +135,7 @@ flutter test
 
 ### Deploying the web app to Vercel
 
-`vercel.json` runs `vercel_build.sh`, which installs Flutter stable, builds the web app and serves `build/web`. Images and fonts are cached for a year; the app shell is never cached, so a new deploy shows up straight away.
+`vercel.json` runs `vercel_build.sh`, which installs Flutter stable, builds the web app and serves `build/web`. Browsers re-check every file on each visit (unchanged files come back as a quick "not modified"). Flutter keeps the same file names between builds, and the icon font is trimmed to the icons the app uses, so caching assets for a long time would leave new icons blank after a deploy.
 
 ## Architecture
 
