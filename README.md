@@ -6,21 +6,11 @@
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.27%2B-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.6%2B-0175C2?logo=dart&logoColor=white)](https://dart.dev)
-[![Firebase Auth](https://img.shields.io/badge/Firebase-Auth-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com/products/auth)
+[![Firebase](https://img.shields.io/badge/Firebase-Auth%20%7C%20Firestore-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Web%20%7C%20Windows-6D28D9)](#run-it)
 [![Live demo](https://img.shields.io/badge/demo-gadgetmobile.vercel.app-000000?logo=vercel)](https://gadgetmobile.vercel.app)
 
-[Live demo](https://gadgetmobile.vercel.app) · [Features](#features) · [Run it](#run-it) · [Architecture](#architecture) · [Roadmap](#roadmap)
-
-## Screenshots
-
-| Home | Product | Checkout | Order tracking |
-|---|---|---|---|
-| <img src="docs/screenshots/home.png" width="200"> | <img src="docs/screenshots/product.png" width="200"> | <img src="docs/screenshots/checkout.png" width="200"> | <img src="docs/screenshots/tracking.png" width="200"> |
-
-**Admin portal**
-
-<img src="docs/screenshots/admin.png" width="800">
+[Live demo](https://gadgetmobile.vercel.app) · [Screenshots](#screenshots) · [Features](#features) · [Run it](#run-it) · [Admin portal](#admin-portal-firestore) · [Architecture](#architecture)
 
 </div>
 
@@ -28,13 +18,16 @@
 > **This is a demo store.** Checkout takes no payment and ships nothing, and every checkout and order screen says so.
 > The catalogue is sample data (30 products, prices in Thai baht).
 
-<!--
-Screenshots: add images to docs/screenshots/ and uncomment.
+## Screenshots
+
+| Home | Product | Checkout | Order tracking |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.png" width="200" alt="Home screen with promo banner and products"> | <img src="docs/screenshots/product.png" width="200" alt="Product page with configurations and price"> | <img src="docs/screenshots/checkout.png" width="200" alt="Four-step checkout"> | <img src="docs/screenshots/tracking.png" width="200" alt="Order tracking timeline with courier and tracking number"> |
+
+<p align="center"><b>Admin portal</b></p>
 <p align="center">
-  <img src="docs/screenshots/home-desktop.png" width="70%" alt="Home on desktop">
-  <img src="docs/screenshots/product-phone.png" width="24%" alt="Product page on a phone">
+  <img src="docs/screenshots/admin.png" width="85%" alt="Admin portal overview with order and stock counts">
 </p>
--->
 
 ## Features
 
@@ -57,24 +50,24 @@ Screenshots: add images to docs/screenshots/ and uncomment.
 - **State**: Flutter's built-in `ValueNotifier`s (no state-management package)
 - **Storage**: `shared_preferences` (localStorage on web), saved **per account**
 - **Sign-in**: Firebase Authentication (optional: the app runs in guest mode without it)
-- **Catalogue and banners**: Cloud Firestore, live (optional: built-in products and banners otherwise)
+- **Catalogue, banners and orders**: Cloud Firestore, live, protected by [security rules](firestore.rules) (optional: built-in products and banners otherwise)
 - **Sharing**: `share_plus`
 - **Hosting**: Vercel (web)
 
-Only five packages are used beyond Flutter itself.
+Only five packages are used beyond Flutter itself: `firebase_core`, `firebase_auth`, `cloud_firestore`, `share_plus` and `shared_preferences`.
 
 ## Run it
 
 **Requirements:** Flutter 3.27 or newer (Dart 3.6+).
 
 ```bash
-git clone https://github.com/kraken969/Gadget_Mobile.git
-cd Gadget_Mobile
+git clone https://github.com/kraken969/gadget_mobile.git
+cd gadget_mobile
 flutter pub get
 flutter run                   # pick a device: Android, Chrome or Windows
 ```
 
-Without Firebase configured, the app starts in **guest mode** and everything except sign-in works.
+Without Firebase configured, the app starts in **guest mode**: browsing, cart, wishlist and checkout all work, and orders are saved on the device. Sign-in, the admin portal and order tracking need Firebase (below).
 
 ### Firebase sign-in (optional)
 
@@ -146,6 +139,8 @@ flutter test
 ### Deploying the web app to Vercel
 
 `vercel.json` runs `vercel_build.sh`, which installs Flutter stable, builds the web app and serves `build/web`. Browsers re-check every file on each visit (unchanged files come back as a quick "not modified"). Flutter keeps the same file names between builds, and the icon font is trimmed to the icons the app uses, so caching assets for a long time would leave new icons blank after a deploy.
+
+If icons are blank after a deploy, the browser still holds an old copy: open DevTools (F12), right-click the reload button and choose **Empty Cache and Hard Reload**.
 
 ## Architecture
 
@@ -220,6 +215,10 @@ Measure in **profile mode on a real device**: `flutter run --profile`, then Flut
 - [ ] Push or email notifications when an order's status changes
 - [ ] Stock reduced automatically when an order is placed (Cloud Function)
 - [ ] Wishlist and addresses synced across devices
+
+## Contributing screenshots
+
+Screenshots live in `docs/screenshots/`. In Chrome: open the site, press **F12**, then **Ctrl + Shift + M** for device mode, pick a device (e.g. Pixel 7, DPR 2), and use **⋮ → Capture screenshot**. Use a test account and a made-up address so no personal details appear.
 
 ## Credits
 
